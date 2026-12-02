@@ -33,6 +33,7 @@ T01 fixou o modelo e as decisões no
 | T04 | correção do "billion laughs" (alvo de `$ref` percorrido uma vez, teto de 500.000 nós, YAML até 512 KB); `POST .../versions` (import) e `GET .../versions[/{version}]`; `ImportApiSpecificationVersion` com lock por organização, idempotência, versão + endpoints + auditoria numa transação e diff no evento; recusa auditada; limiter `api-imports`; `LimitRequestBodySize` com parâmetro | alterações do T04 |
 | T05 | `GET .../versions/{version}/endpoints`: inventário de uma versão, ordenado por path e método, filtro `method` e busca `search` em path e `operationId`, página fixa de 100 | alterações do T05 |
 | T06 | JUDGE; FIND-039 e FIND-040 corrigidos; versões com ids reais na suíte de segurança da árvore; medição de ponta a ponta; ADR-0014 Accepted | alterações do T06 |
+| T07 | `$ref` recursivo aceito; cadeia só de referências recusada; emenda ao ADR-0014 (2026-12-02) | alterações do T07 |
 
 O parser recebe bytes e formato já selecionado pelo `Content-Type`. A rota
 HTTP, o limite antes da leitura do corpo, a autorização, a auditoria e a
@@ -168,7 +169,7 @@ assertions), `composer lint` e `composer analyse` aprovados em 19/11/2026.
 | Limites de chamada | toda rota com `throttle:authenticated`; import com `api-imports` (30/h por organização e 10/h por usuário, contando toda tentativa) | itens 9 a 11 |
 | Teto do documento | 2 MB (YAML 512 KB, medido no T04), depois de autenticação e cota | itens 11 e 13 |
 | Cota da organização | gasta só por quem tem `api_specifications.import` nela | ajuste do item 10 (T04) |
-| Nós visitados | 500.000; cada alvo de `$ref` percorrido uma vez | Security Impact (T04) |
+| Nós visitados | 500.000; a travessia não segue o alvo do `$ref` (até o T06, uma vez por alvo) | Security Impact (T04) e emenda (T07) |
 | Swagger 2.0 | fora do P3 | item 14 |
 | Recusa de import | auditada como `api_specification_import_rejected`, sem conteúdo; sem coluna de status no `audit_logs` | item 20 |
 | Permissões do member | todas menos `archive`; `import` separado de `update` | item 19 |
@@ -182,7 +183,7 @@ assertions), `composer lint` e `composer analyse` aprovados em 19/11/2026.
 | `Feature/ApiInventory/ApiSpecificationTest.php` | 37 |
 | `Feature/ApiInventory/ApiSpecificationIntegrityTest.php` | 16 |
 | `Feature/ApiInventory/ApiEndpointIntegrityTest.php` | 9 (T03) |
-| `Unit/Domain/ApiInventory/OpenApiParserTest.php` | 21 (T02 a T04) |
+| `Unit/Domain/ApiInventory/OpenApiParserTest.php` | 34 (21 até o T06, 13 no T07) |
 | `Feature/ApiInventory/ApiSpecificationImportTest.php` | 48 (33 no T04, 15 no JUDGE) |
 | `Feature/ApiInventory/ApiEndpointTest.php` | 12 (T05) |
 | `Feature/Security/RouteCoverageTest.php` | +1 (T04): o import aplica 2 MB depois de autenticação, permissão e cotas |
@@ -220,7 +221,7 @@ Mutações do T04:
 
 | Mutação | Resultado |
 |---|---|
-| Alvo de `$ref` percorrido a cada referência | pega: "walks each reference target once" |
+| Alvo de `$ref` percorrido a cada referência | pega: "does not multiply the nodes of a target by the references to it" (renomeado no T07) |
 | Sem o teto de nós | pega: "rejects YAML aliases that expand into millions of nodes" |
 | Sem o teto de 512 KB do YAML | pega: "limits YAML documents to 512 KB" |
 | Cota da organização sem conferir a permissão | pega: o estranho esgota a cota |
@@ -323,7 +324,7 @@ Conferência da seção Security Impact do ADR-0014, item a item:
 
 ### Riscos residuais
 
-- **Schemas recursivos são recusados.** O ADR manda recusar ciclo de
+- **Schemas recursivos são recusados** (resolvido no T07). O ADR manda recusar ciclo de
   `$ref`, e isso pega schemas como `Category.children → Category`, comuns
   em contratos reais. Desde o T04 cada alvo é percorrido uma vez, então
   aceitar a recursão já não traz risco de explosão. Recomendação: decidir
@@ -342,6 +343,7 @@ Conferência da seção Security Impact do ADR-0014, item a item:
 ### Findings
 
 - **Novos no JUDGE e resolvidos:** FIND-039 (Low) e FIND-040 (Low).
+- **Achado no T07, aberto:** FIND-041 (Low), anterior à mudança.
 - Detalhes em [findings](../../findings/README.md).
 
 Verificações do T06: 21 testes novos, suíte completa com 871 testes (4.623
@@ -366,6 +368,44 @@ assertions), `composer lint` e `composer analyse` aprovados em 19/11/2026.
 | Componente | Precisa existir? | Já existia? | Laravel/PHP/PostgreSQL resolve? | Decisão |
 |---|---|---|---|---|
 | Precisão maior em `audit_logs.created_at` | não para os testes | `id` ULID | `orderBy('id')` | não criada; a consulta da trilha no P8 decide a própria ordenação |
+
+## T07 — `$ref` recursivo (2026-12-02)
+
+O parser seguia o alvo de cada `$ref` e somava um nível por salto. Só tirar
+o erro de ciclo teria dois efeitos: o `while` dos path items entraria em
+loop infinito, e contratos interligados continuariam recusados pela
+profundidade 64. A travessia deixou de seguir o alvo (ele já está no
+documento), e `definitionOf()` confere se a cadeia chega a uma definição.
+
+| Entrada | Antes | Depois |
+|---|---|---|
+| 900 schemas recursivos, 11 referências cada (1,3 MB) | recusado (profundidade) | aceito em 0,04 s |
+| 1.900 paths sobre cadeia de 4.900 referências | recusado (profundidade) | aceito em 0,05 s |
+| alvo de 3.000 campos com 9.000 referências | aceito em 0,04 s | aceito em 0,03 s |
+| bomba de aliases YAML (393 bytes) | recusada em 0,24 s | recusada em 0,22 s |
+
+| Mutação | Resultado |
+|---|---|
+| Sem a detecção de cadeia circular | pega: a suíte não termina |
+| Travessia sem conferir a referência | pega |
+| Travessia volta a seguir o alvo | pega: recursão e 100 schemas encadeados |
+| Path item resolve um salto só | pega |
+| Pointer da primeira referência da cadeia | pega |
+| Próximo `$ref` externo tratado como local | pega |
+| Sem o teto de referências | pega |
+| Memória não reiniciada entre documentos | pega |
+| Cadeia não lembrada | pega: orçamento de 5 s |
+
+| Componente | Precisa existir? | Já existia? | Laravel/PHP/PostgreSQL resolve? | Precisa ser vulnerável de verdade? | Decisão |
+|---|---|---|---|---|---|
+| `definitionOf()` | sim: path items e validação, com memória | `resolveReference()` (um salto) | — | não se aplica | criado; substitui o `while` e o percurso por alvo |
+| `$walkedReferences` | não | — | — | não se aplica | removido |
+| Biblioteca OpenAPI | não | parser próprio | — | não se aplica | não adotada |
+| Migration ou reprocessamento | não: a recusa nunca gravou versão | — | — | não se aplica | não criado |
+
+Sem Abstraction Review nesta task: nenhum padrão se repetiu. Suíte completa
+com 884 testes (4.643 assertions), `composer lint` e `composer analyse`
+aprovados.
 
 ## Abstraction Review
 

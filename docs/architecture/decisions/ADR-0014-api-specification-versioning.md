@@ -8,7 +8,8 @@ Accepted (JUDGE do P3-T06, 2026-11-19). Proposto no P3-T01, com as
 decisões fechadas com o usuário em 2026-11-01; os números e ajustes do T04
 estão marcados no texto. O JUDGE corrigiu FIND-039 e FIND-040 e deixou
 registrado um ponto a decidir: aceitar schemas recursivos (ciclo de `$ref`),
-hoje recusados pela decisão 14.
+hoje recusados pela decisão 14. **Decidido na
+[emenda do P3-T07](#emenda-p3-t07-2026-12-02): são aceitos.**
 
 Decisões do usuário:
 
@@ -357,6 +358,31 @@ Testes obrigatórios ao longo do P3, exigidos pelo JUDGE do P3-T06:
 - recusa gera um `api_specification_import_rejected` com motivo e hash, sem
   conteúdo nem mensagem do parser, e sem versão gravada;
 - auditoria sem o conteúdo do documento.
+
+## Emenda (P3-T07, 2026-12-02)
+
+Fecha o ponto deixado em aberto pelo JUDGE, por decisão do usuário. O texto
+original acima fica como registro; onde diverge (item 5 da decisão 14, teto
+de expansões e o teste "ciclo de `$ref`" da seção Security Impact), vale
+esta emenda.
+
+1. **Schema recursivo é aceito**: direto (`Category.children → Category`),
+   mútuo ou por alias. É comum em contratos reais, e recusá-lo impediria o
+   import em pilotos.
+2. **Cadeia só de referências continua recusada** com 422 (`ref_cycle`),
+   porque nunca chega a uma definição: `Order → Purchase → Order`, inclusive
+   entre path items e quando a referência tem campos irmãos.
+3. **A travessia não segue mais o alvo do `$ref`.** Toda referência aceita é
+   local, então o alvo já está no documento e a travessia passa por ele. A
+   profundidade 64 mede o documento, e não os saltos entre referências; um
+   contrato com muitos schemas interligados deixa de ser recusado por ela.
+4. **O teto de 10.000 conta referências**, não expansões: nada é expandido.
+   Cada referência é conferida (local, existente e com definição), e o
+   resultado é lembrado por documento. Sem essa memória, 1.900 paths no
+   início de uma cadeia de 4.900 referências levam 122 s; com ela, 0,05 s.
+5. **Nenhum consumidor expande `$ref` em profundidade.** O NAPI guarda o
+   original e projeta só as operações. Quem um dia projetar schemas (P4 em
+   diante) trata a recursão; não pode presumir um documento acíclico.
 
 ## References
 

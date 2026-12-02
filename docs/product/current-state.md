@@ -12,7 +12,7 @@ backend do P3 (19/11/2026).
 |---|---|
 | Rotas próprias | 103 (`php artisan route:list --except-vendor`) |
 | Models / migrations / Actions | 17 / 27 / 42 |
-| Testes | 871, 4.623 assertions após o P3 (682 após o P2.5) |
+| Testes | 884, 4.643 assertions após o P3-T07 (871 após o JUDGE do P3, 682 após o P2.5) |
 | Formatação | `composer lint` aprovado |
 | Análise estática | `composer analyse` aprovado, sem erros |
 | Stack instalada | Laravel 13.42, PHP 8.4.27, Sanctum 4.3, PostgreSQL, Pest 4.7 |
@@ -74,6 +74,7 @@ Continuam relevantes:
 
 - FIND-024 enquanto o Security Lab existir (ele permanece desligado em
   produção);
+- FIND-041 (chave gigante estoura o orçamento do import), no P3-T08;
 - parcelas abertas de FIND-012, 015 e 020, conforme o recurso que as acionar;
 - os riscos operacionais e de MFA registrados na revisão de deploy.
 

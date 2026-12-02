@@ -73,11 +73,14 @@ Nos demais casos, a evidência é a leitura do código citado.
 | [FIND-038](#find-038--seeder-cria-administrador-com-senha-conhecida) | Seeder cria administrador com senha conhecida | Security | Medium | — | — (aberto no JUDGE do P2.5, RESOLVED em 2026-11-01) |
 | [FIND-039](#find-039--campos-longos-do-documento-derrubam-o-import-com-500) | Campos longos do documento derrubam o import com 500 | Security | Low | — | — (aberto e resolvido no JUDGE do P3) |
 | [FIND-040](#find-040--tags-php-do-yaml-viram-null-em-silêncio) | Tags PHP do YAML viram `null` em silêncio | Security | Low | — | — (aberto e resolvido no JUDGE do P3) |
+| [FIND-041](#find-041--chave-gigante-no-contrato-estoura-o-orçamento-do-import) | Chave gigante no contrato estoura o orçamento do import | Security | Low | — | — (aberto no P3-T07, OPEN) |
 
-Contagem: 1 High · 14 Medium · 19 Low · 4 Improvement. Nenhum Critical.
+Contagem: 1 High · 14 Medium · 22 Low · 4 Improvement. Nenhum Critical.
 
 Em 2026-11-01: FIND-038 **RESOLVED** (seeder de demonstração só em `local` e
 `testing`). Ficam **2 OPEN** (FIND-008 e 024).
+
+Em 2026-12-02: FIND-041 aberto. Ficam **3 OPEN** (FIND-008, 024 e 041).
 
 Após o JUDGE do P2.5 (2026-10-30): FIND-037 aberto e **RESOLVED**; FIND-038
 **OPEN**, fora do escopo do gate. Ficam **3 OPEN** (FIND-008, 024 e 038).
@@ -2026,3 +2029,34 @@ derruba os três casos.
 
 **Tests:** `tests/Feature/ApiInventory/ApiSpecificationImportTest.php`
 (`YAML PHP constant tag`, `YAML PHP object tag`, `YAML PHP enum tag`).
+
+---
+
+## FIND-041 — Chave gigante no contrato estoura o orçamento do import
+
+**Categoria:** Security · **Severidade:** Low
+
+### Evidence
+
+Encontrado na medição do P3-T07; o comportamento é anterior a ele.
+`validateTree()` monta o JSON pointer de cada nó filho, mesmo sem erro a
+reportar. Uma chave enorme é copiada uma vez por filho: um JSON de 2 MB com
+uma chave de 1 MB e 333 mil listas vazias é aceito em **25,2 s** (0,2 s com
+200 KB, 2,4 s com 600 KB), contra o orçamento de 5 s do ADR-0014. Medido no
+parser, na máquina de desenvolvimento, antes e depois do T07.
+
+### Risk
+
+Baixo: exige conta com `api_specifications.import`, é limitado a um import
+por vez e a 30 por hora por organização (10 por usuário), e a produção tem
+`max_execution_time` de 30 s. Ainda assim, uma requisição prende um worker
+por dezenas de segundos.
+
+### Recommendation
+
+Guardar os segmentos do caminho e montar o pointer só ao lançar o erro, sem
+mudar o contrato da API.
+
+### Status
+
+**Status:** OPEN (P3-T08)
