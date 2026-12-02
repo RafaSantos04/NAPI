@@ -34,6 +34,7 @@ T01 fixou o modelo e as decisões no
 | T05 | `GET .../versions/{version}/endpoints`: inventário de uma versão, ordenado por path e método, filtro `method` e busca `search` em path e `operationId`, página fixa de 100 | alterações do T05 |
 | T06 | JUDGE; FIND-039 e FIND-040 corrigidos; versões com ids reais na suíte de segurança da árvore; medição de ponta a ponta; ADR-0014 Accepted | alterações do T06 |
 | T07 | `$ref` recursivo aceito; cadeia só de referências recusada; emenda ao ADR-0014 (2026-12-02) | alterações do T07 |
+| T08 | JSON pointer montado só em erro; FIND-041 resolvido; FIND-042 e 043 abertos (2026-12-02) | alterações do T08 |
 
 O parser recebe bytes e formato já selecionado pelo `Content-Type`. A rota
 HTTP, o limite antes da leitura do corpo, a autorização, a auditoria e a
@@ -183,7 +184,7 @@ assertions), `composer lint` e `composer analyse` aprovados em 19/11/2026.
 | `Feature/ApiInventory/ApiSpecificationTest.php` | 37 |
 | `Feature/ApiInventory/ApiSpecificationIntegrityTest.php` | 16 |
 | `Feature/ApiInventory/ApiEndpointIntegrityTest.php` | 9 (T03) |
-| `Unit/Domain/ApiInventory/OpenApiParserTest.php` | 34 (21 até o T06, 13 no T07) |
+| `Unit/Domain/ApiInventory/OpenApiParserTest.php` | 39 (21 até o T06, 13 no T07, 5 no T08) |
 | `Feature/ApiInventory/ApiSpecificationImportTest.php` | 48 (33 no T04, 15 no JUDGE) |
 | `Feature/ApiInventory/ApiEndpointTest.php` | 12 (T05) |
 | `Feature/Security/RouteCoverageTest.php` | +1 (T04): o import aplica 2 MB depois de autenticação, permissão e cotas |
@@ -343,7 +344,8 @@ Conferência da seção Security Impact do ADR-0014, item a item:
 ### Findings
 
 - **Novos no JUDGE e resolvidos:** FIND-039 (Low) e FIND-040 (Low).
-- **Achado no T07, aberto:** FIND-041 (Low), anterior à mudança.
+- **Achado no T07, resolvido no T08:** FIND-041 (Low), anterior à mudança.
+- **Achados no T08, abertos (P3-T09):** FIND-042 e FIND-043 (Low), anteriores à mudança.
 - Detalhes em [findings](../../findings/README.md).
 
 Verificações do T06: 21 testes novos, suíte completa com 871 testes (4.623
@@ -406,6 +408,36 @@ documento), e `definitionOf()` confere se a cadeia chega a uma definição.
 Sem Abstraction Review nesta task: nenhum padrão se repetiu. Suíte completa
 com 884 testes (4.643 assertions), `composer lint` e `composer analyse`
 aprovados.
+
+## T08 — JSON pointer só em erro (2026-12-02)
+
+O pointer era montado em cada nó, e uma chave enorme era copiada uma vez por
+filho (FIND-041). Os segmentos agora viajam num array (até 64 posições), e
+`error()` os junta só quando há erro a reportar.
+
+| Entrada | Antes | Depois |
+|---|---|---|
+| chave de 1 MB com 333 mil listas vazias (2 MB) | aceito em 25,8 s | aceito em 0,37 s |
+| chave de 1 MB com 9.900 referências | aceito em 1,52 s | aceito em 0,03 s |
+| 300 mil listas na profundidade 60 | aceito em 0,41 s | aceito em 0,40 s |
+
+| Mutação | Resultado |
+|---|---|
+| Pointer montado em cada nó | pega: orçamento de 5 s |
+| Pointer sem escape | pega |
+| Segmento do filho perdido | pega |
+| Pointer sem o `$ref` final | pega |
+| Sem o teto de profundidade | pega |
+
+| Componente | Precisa existir? | Já existia? | Laravel/PHP/PostgreSQL resolve? | Precisa ser vulnerável de verdade? | Decisão |
+|---|---|---|---|---|---|
+| Segmentos no lugar do texto | sim | `$pointer` e `$depth` | array do PHP | não se aplica | alterado; `$depth` saiu (é a contagem dos segmentos) |
+| Classe `JsonPointer` | não: um consumidor | `escape()` | `implode` e `array_map` | não se aplica | não criada |
+
+Sem Abstraction Review: nenhum padrão se repetiu. 889 testes (4.653
+assertions), `composer lint` e `composer analyse` aprovados. A mesma revisão
+conferiu a regex de `pathTemplate()`, no PHP e no índice: sem custo quadrático
+medido (400 KB em menos de 0,01 s no PHP, 32 KB no PostgreSQL).
 
 ## Abstraction Review
 

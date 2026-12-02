@@ -73,14 +73,17 @@ Nos demais casos, a evidência é a leitura do código citado.
 | [FIND-038](#find-038--seeder-cria-administrador-com-senha-conhecida) | Seeder cria administrador com senha conhecida | Security | Medium | — | — (aberto no JUDGE do P2.5, RESOLVED em 2026-11-01) |
 | [FIND-039](#find-039--campos-longos-do-documento-derrubam-o-import-com-500) | Campos longos do documento derrubam o import com 500 | Security | Low | — | — (aberto e resolvido no JUDGE do P3) |
 | [FIND-040](#find-040--tags-php-do-yaml-viram-null-em-silêncio) | Tags PHP do YAML viram `null` em silêncio | Security | Low | — | — (aberto e resolvido no JUDGE do P3) |
-| [FIND-041](#find-041--chave-gigante-no-contrato-estoura-o-orçamento-do-import) | Chave gigante no contrato estoura o orçamento do import | Security | Low | — | — (aberto no P3-T07, OPEN) |
+| [FIND-041](#find-041--chave-gigante-no-contrato-estoura-o-orçamento-do-import) | Chave gigante no contrato estoura o orçamento do import | Security | Low | — | — (aberto no P3-T07, resolvido no P3-T08) |
+| [FIND-042](#find-042--path-longo-derruba-o-import-com-500) | Path longo derruba o import com 500 | Security | Low | — | — (aberto no P3-T08, OPEN) |
+| [FIND-043](#find-043--caractere-nul-trunca-textos-e-derruba-a-auditoria-da-recusa) | Caractere NUL trunca textos e derruba a auditoria da recusa | Security | Low | — | — (aberto no P3-T08, OPEN) |
 
-Contagem: 1 High · 14 Medium · 22 Low · 4 Improvement. Nenhum Critical.
+Contagem: 1 High · 14 Medium · 24 Low · 4 Improvement. Nenhum Critical.
 
 Em 2026-11-01: FIND-038 **RESOLVED** (seeder de demonstração só em `local` e
 `testing`). Ficam **2 OPEN** (FIND-008 e 024).
 
-Em 2026-12-02: FIND-041 aberto. Ficam **3 OPEN** (FIND-008, 024 e 041).
+Em 2026-12-02: FIND-041 aberto no P3-T07 e **RESOLVED** no P3-T08, que abriu
+FIND-042 e 043. Ficam **4 OPEN** (FIND-008, 024, 042 e 043).
 
 Após o JUDGE do P2.5 (2026-10-30): FIND-037 aberto e **RESOLVED**; FIND-038
 **OPEN**, fora do escopo do gate. Ficam **3 OPEN** (FIND-008, 024 e 038).
@@ -2059,4 +2062,79 @@ mudar o contrato da API.
 
 ### Status
 
-**Status:** OPEN (P3-T08)
+**Status:** RESOLVED (P3-T08, 2026-12-02)
+
+**Resolution:** `validateTree()` leva os segmentos do caminho num array, e
+`error()` monta o pointer só quando há erro. O mesmo documento passa de 25,8 s
+para 0,37 s; 9.900 referências sob uma chave de 1 MB, de 1,52 s para 0,03 s.
+Pointers e mensagens não mudaram.
+
+**Tests:** `tests/Unit/Domain/ApiInventory/OpenApiParserTest.php` (`walks a
+document with a huge key within the 5 second budget`; `reports the escaped
+pointer of a nested error`, quatro casos). Cinco mutações, todas pegas.
+
+---
+
+## FIND-042 — Path longo derruba o import com 500
+
+**Categoria:** Security · **Severidade:** Low
+
+### Evidence
+
+Encontrado no P3-T08; anterior a ele. O parser não limita o tamanho do path, e
+o índice único `api_endpoints_identity_unique` inclui o template do path. Uma
+entrada de B-tree do PostgreSQL vai até 2.704 bytes, depois de comprimida. Um
+path de 3.001 caracteres pouco repetitivos quebra no INSERT (`54000`): **500**
+em vez de 422. Um de 2.601 é aceito, e um repetitivo de 20 KB também, porque
+comprime. A migration deixou `path` como `text` para "um valor longo não virar
+500", mas o índice reintroduz o limite.
+
+### Risk
+
+Baixo, igual ao FIND-039: a transação desfaz tudo e nada vaza, mas o cliente
+recebe erro de servidor e a recusa não entra na trilha.
+
+### Recommendation
+
+Limitar o path no parser (422, `limit_exceeded`, com pointer) abaixo do que o
+índice aceita. Sugestão: 2.000 bytes, folgado para contratos reais.
+
+### Status
+
+**Status:** OPEN (P3-T09)
+
+---
+
+## FIND-043 — Caractere NUL trunca textos e derruba a auditoria da recusa
+
+**Categoria:** Security · **Severidade:** Low
+
+### Evidence
+
+Encontrado no P3-T08; anterior a ele. `\u0000` é UTF-8 válido, então o
+`RejectInvalidUtf8` e o parser o aceitam, mas o PostgreSQL não guarda NUL em
+texto: o driver corta o valor ali, e o `jsonb` recusa.
+
+| Entrada | Resultado |
+|---|---|
+| path `/a\u0000b` no contrato | 201, e o inventário grava `/a` |
+| paths `/a\u0000b` e `/a` juntos | 500 (`23505`): são distintos no parser e iguais no banco |
+| `info.title` começando com `\u0000` | 201, com título vazio gravado |
+| `operationId` `a\u0000b` | 201, grava `a` |
+| documento recusado cujo pointer contém `\u0000` | 500 (`22P05`) em vez de 422, sem a recusa na trilha |
+| `POST /projects` com nome `a\u0000b` | 201; a resposta traz o nome inteiro, que não é o gravado |
+
+### Risk
+
+Baixo: exige membro autorizado e só atinge o próprio tenant. Ainda assim, o
+inventário pode divergir do contrato importado, e uma recusa escapa da trilha.
+O P4 vai depender desse inventário.
+
+### Recommendation
+
+Recusar NUL na borda: no parser (422 auditado, com pointer sem o caractere) e
+junto do middleware que já recusa UTF-8 inválido, para as demais entradas.
+
+### Status
+
+**Status:** OPEN (P3-T09)
