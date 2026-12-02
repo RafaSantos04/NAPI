@@ -2,7 +2,7 @@
 
 [← Produto](../README.md) · [Roadmap](../roadmap.md) · [ADR-0014](../../architecture/decisions/ADR-0014-api-specification-versioning.md) · [ADR-0013](../../architecture/decisions/ADR-0013-abuse-limits-and-expensive-operations.md) · [P2.5](p2-5-platform-security-gate.md)
 
-**Status:** backend concluído e validado · **JUDGE:** concluído (2026-11-19) · **Pendente:** P3-UI01 (catálogo Blade, depende do P2.6-T05)
+**Status:** concluída · **JUDGE:** concluído (2026-11-19) · **Fora da fase:** o catálogo visual (antigo P3-UI01) foi movido para o P13 em 2026-12-02
 
 ## Executive Summary
 
@@ -346,6 +346,26 @@ Conferência da seção Security Impact do ADR-0014, item a item:
 
 Verificações do T06: 21 testes novos, suíte completa com 871 testes (4.623
 assertions), `composer lint` e `composer analyse` aprovados em 19/11/2026.
+
+### Encerramento da fase (2026-12-02)
+
+- **Catálogo visual fora do P3.** O P3-UI01 previa telas Blade, mas o admin
+  não tem nenhuma tela de organização, projeto ou aplicação, e o perfil
+  global `Admin` não recebe permissão dentro de tenants
+  ([ADR-0012](../../architecture/decisions/ADR-0012-project-tree-tenant-integrity.md),
+  item 16). O catálogo é uma tela do cliente e vai para o workspace Vue
+  (P13), sobre a API já entregue.
+- **Teste instável corrigido.** Quatro testes de arquivar/restaurar
+  ordenavam a trilha por `created_at`. A coluna vem do `CURRENT_TIMESTAMP`,
+  que é o início da transação, e o `RefreshDatabase` roda o teste inteiro
+  numa só: os eventos sempre empatavam e a ordem era indefinida. Agora
+  ordenam por `id` (ULID, monotônico no processo). Nenhum código de
+  produção mudou; suíte com 871 testes (4.623 assertions), `composer lint`
+  e `composer analyse` aprovados.
+
+| Componente | Precisa existir? | Já existia? | Laravel/PHP/PostgreSQL resolve? | Decisão |
+|---|---|---|---|---|
+| Precisão maior em `audit_logs.created_at` | não para os testes | `id` ULID | `orderBy('id')` | não criada; a consulta da trilha no P8 decide a própria ordenação |
 
 ## Abstraction Review
 

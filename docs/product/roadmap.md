@@ -23,8 +23,8 @@ depois do Release Candidate do backend.
 | P1.1 | IAM × Organization Hardening | concluída | IAM, contexto da API e Sanctum consolidados com Organization |
 | P2 | Projects, Applications & Environments | concluída | hierarquia comercial e escopo de ambiente auditáveis |
 | P2.5 | Platform Security Gate | concluída | proteção de credenciais, rate limiting, limites de corpo e de entrada e política de operações caras antes do P3 |
-| P2.6 | Visual Foundation / Admin Design System | em andamento, paralelo ao P3 | identidade e componentes do backoffice sem misturar Blade com o futuro cliente Vue |
-| P3 | API Inventory / OpenAPI | backend concluído (JUDGE 2026-11-19); P3-UI01 pendente | import versionado e inventário consultável |
+| P2.6 | Visual Foundation / Admin Design System | em andamento, trilha paralela | identidade e componentes do backoffice sem misturar Blade com o futuro cliente Vue |
+| P3 | API Inventory / OpenAPI | concluída (JUDGE 2026-11-19) | import versionado e inventário consultável |
 | P4 | Assessments | planejada | assessment manual autorizado com workflow e checklist |
 | P5 | Findings / Evidence | planejada | finding estruturado e evidência privada com redaction |
 | P6 | Retests | planejada | ciclo before/after, autoria e decisão rastreáveis |
@@ -158,13 +158,13 @@ antecipa o frontend do cliente. Veja o [relatório vivo do P2.6](phases/p2-6-vis
 Gate: reimport não altera assessments históricos e arquivos malformados não
 expõem parser, filesystem ou rede.
 
-**Entregue (backend):** gate cumprido. Veja o
+**Entregue:** gate cumprido. Veja o
 [relatório do P3](phases/p3-api-inventory-openapi.md) e o
 [ADR-0014](../architecture/decisions/ADR-0014-api-specification-versioning.md).
 O inventário projeta método, path, `operationId` e `summary`; parâmetros,
 bodies, responses e tags ficam para quando o P4 precisar, a partir do
-original guardado em cada versão. O catálogo no admin (P3-UI01) depende do
-P2.6-T05.
+original guardado em cada versão. O catálogo visual (antigo P3-UI01) foi
+movido para o P13 em 2026-12-02: o admin não tem telas nem acesso de tenant.
 
 ### P4 — Assessments
 
@@ -226,6 +226,7 @@ congela o contrato de API do Release Candidate.
 - projeto Vue 3 + TypeScript + Vite, com Router e estado apenas onde houver
   necessidade comprovada;
 - Blade permanece em `/admin`; Vue representa o workspace do cliente;
+- catálogo de especificações e inventário OpenAPI (P13-UI01, antigo P3-UI01);
 - API e frontend compartilham contratos, não lógica de autorização.
 
 Gate: autenticação, CSRF/CORS, logout, tenant ativo e erros definidos por ADR

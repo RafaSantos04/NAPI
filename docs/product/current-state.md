@@ -83,9 +83,9 @@ exiba CPF. O MVP não precisa usar CPF e não deve ampliar essa superfície.
 ## Conclusão da auditoria
 
 O repositório tem um boundary multi-tenant testado e a árvore Project →
-Application → Environment com isolamento garantido pelo banco. Ele ainda não
-é um produto de API security para clientes: não há inventário OpenAPI,
-assessment nem frontend comercial. O P2.5 fechou o gate de abuso (credenciais,
-rate limiting, corpo e entrada) antes do P3,
-e os próximos agregados reutilizam a FK composta do ADR-0012.
+Application → Environment com isolamento garantido pelo banco. O P2.5
+fechou o gate de abuso (credenciais, rate limiting, corpo e entrada) e o P3
+entregou o inventário OpenAPI versionado. Ele ainda não é um produto de API
+security para clientes: não há assessment, finding nem frontend comercial.
+Os próximos agregados reutilizam a FK composta do ADR-0012.
 

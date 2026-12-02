@@ -24,9 +24,9 @@ A direção oficial é **Cyber Zinc & Emerald Vault**, dark-first:
 - perigo, aviso, informação e sucesso não dependem apenas de cor.
 
 O guia que recomenda **Cobalt Sentinel** permanece como material exploratório;
-ele não é a fonte da implementação. Os protótipos Stitch permanecem em
-[`docs/stitch_napi_security_design_system`](../../stitch_napi_security_design_system/)
-como referências visuais não executáveis.
+ele não é a fonte da implementação. Os protótipos Stitch são referências
+visuais não executáveis e não são versionados neste repositório; o contrato
+visual é o descrito aqui.
 
 ## Decisões da fundação
 
