@@ -20,7 +20,7 @@ final class OpenApiParser
 
     private const MAX_OPERATIONS = 2000;
 
-    private const MAX_REF_EXPANSIONS = 10000;
+    private const MAX_REFERENCES = 10000;
 
     // YAML aliases copy subtrees by value: a few hundred bytes can decode
     // into millions of nodes (ADR-0014, "billion laughs").
@@ -28,21 +28,21 @@ final class OpenApiParser
 
     private const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 
-    private int $refExpansions = 0;
+    private int $references = 0;
 
     private int $nodes = 0;
 
-    /** @var array<string, bool> false while the target is being walked, true once walked */
-    private array $walkedReferences = [];
+    /** @var array<string, mixed> the definition each reference ends at */
+    private array $definitions = [];
 
     /** @var array<string, mixed> */
     private array $document = [];
 
     public function parse(string $rawDocument, string $format): OpenApiDocument
     {
-        $this->refExpansions = 0;
+        $this->references = 0;
         $this->nodes = 0;
-        $this->walkedReferences = [];
+        $this->definitions = [];
         if (strlen($rawDocument) > self::MAX_BYTES) {
             throw $this->error('limit_exceeded', '', 'The document exceeds the 2 MB limit.');
         }
@@ -106,8 +106,8 @@ final class OpenApiParser
             if (! is_array($pathItem) || ($pathItem !== [] && array_is_list($pathItem))) {
                 throw $this->error('malformed', $pathPointer, 'A path item must be an object.');
             }
-            while (isset($pathItem['$ref'])) {
-                $pathItem = $this->resolveReference($pathItem['$ref'], $pathPointer.'/$ref');
+            if (isset($pathItem['$ref'])) {
+                $pathItem = $this->definitionOf($pathItem['$ref'], $pathPointer.'/$ref');
                 if (! is_array($pathItem) || ($pathItem !== [] && array_is_list($pathItem))) {
                     throw $this->error('malformed', $pathPointer.'/$ref', 'A path reference must point to an object.');
                 }
@@ -187,21 +187,13 @@ final class OpenApiParser
                 if (! is_string($value) || ! str_starts_with($value, '#/')) {
                     throw $this->error('external_ref', $childPointer, 'Only local references are supported.');
                 }
-                if (++$this->refExpansions > self::MAX_REF_EXPANSIONS) {
-                    throw $this->error('limit_exceeded', $childPointer, 'The document exceeds the reference expansion limit.');
+                if (++$this->references > self::MAX_REFERENCES) {
+                    throw $this->error('limit_exceeded', $childPointer, 'The document exceeds 10,000 references.');
                 }
-                $walked = $this->walkedReferences[$value] ?? null;
-                if ($walked === false) {
-                    throw $this->error('ref_cycle', $childPointer, 'A reference cycle is not supported.');
-                }
-                // Each target is walked once: walking it again per reference
-                // turns a large schema referenced many times into minutes.
-                if ($walked === null) {
-                    $this->walkedReferences[$value] = false;
-                    // The target is reported by its JSON pointer, like every other node.
-                    $this->validateTree($this->resolveReference($value, $childPointer), substr($value, 1), $depth + 1);
-                    $this->walkedReferences[$value] = true;
-                }
+                // The target is inside this document, so this walk reaches it
+                // anyway. Following it here would reject recursive schemas and
+                // count every hop as nesting (ADR-0014, P3-T07 amendment).
+                $this->definitionOf($value, $childPointer);
 
                 continue;
             }
@@ -220,6 +212,38 @@ final class OpenApiParser
         if (++$this->nodes > self::MAX_NODES) {
             throw $this->error('limit_exceeded', $pointer, 'The document exceeds the node limit.');
         }
+    }
+
+    /**
+     * Follows a chain of references to its definition. A schema may contain
+     * itself, but a chain that only leads to references defines nothing.
+     */
+    private function definitionOf(string $reference, string $pointer): mixed
+    {
+        $chain = [];
+        while (! array_key_exists($reference, $this->definitions)) {
+            if (isset($chain[$reference])) {
+                throw $this->error('ref_cycle', $pointer, 'A reference must lead to a definition, not back to itself.');
+            }
+            $chain[$reference] = true;
+            $target = $this->resolveReference($reference, $pointer);
+            $next = is_array($target) ? ($target['$ref'] ?? null) : null;
+            // An invalid $ref is reported by the walk, at its own pointer.
+            if (! is_string($next) || ! str_starts_with($next, '#/')) {
+                $this->definitions[$reference] = $target;
+
+                break;
+            }
+            $pointer = substr($reference, 1).'/$ref';
+            $reference = $next;
+        }
+
+        // Every link is remembered, so a long chain is followed only once.
+        foreach (array_keys($chain) as $link) {
+            $this->definitions[$link] = $this->definitions[$reference];
+        }
+
+        return $this->definitions[$reference];
     }
 
     private function resolveReference(string $reference, string $pointer): mixed

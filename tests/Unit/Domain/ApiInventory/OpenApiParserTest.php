@@ -131,7 +131,7 @@ x-a0: &a0 [lol, lol, lol, lol, lol, lol, lol, lol, lol, lol]
         ->toThrow(OpenApiParseException::class, 'The document exceeds the node limit.');
 });
 
-it('walks each reference target once, however often it is referenced', function () {
+it('does not multiply the nodes of a target by the references to it', function () {
     // 9,000 references to a 100-node schema: walking it per reference would
     // visit 900,000 nodes and break the node limit.
     $properties = [];
@@ -147,6 +147,147 @@ it('walks each reference target once, however often it is referenced', function 
     expect($document->endpoints)->toHaveCount(1);
 });
 
+it('accepts recursive schemas', function (array $schemas) {
+    $document = (new OpenApiParser)->parse(openApiJson(['components' => ['schemas' => $schemas]]), 'json');
+
+    expect($document->endpoints)->toHaveCount(1);
+})->with([
+    'schema that contains itself' => [['Category' => ['type' => 'object', 'properties' => [
+        'children' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Category']],
+    ]]]],
+    'two schemas that contain each other' => [[
+        'Customer' => ['properties' => ['orders' => ['items' => ['$ref' => '#/components/schemas/Order']]]],
+        'Order' => ['properties' => ['customer' => ['$ref' => '#/components/schemas/Customer']]],
+    ]],
+    'recursion through an alias' => [[
+        'Node' => ['properties' => ['parent' => ['$ref' => '#/components/schemas/NodeAlias']]],
+        'NodeAlias' => ['$ref' => '#/components/schemas/Node'],
+    ]],
+]);
+
+it('accepts a recursive YAML schema', function () {
+    $yaml = <<<'YAML'
+openapi: 3.0.3
+info: {title: Catalog, version: '1'}
+paths:
+  /categories:
+    get:
+      responses:
+        '200': {description: OK}
+components:
+  schemas:
+    Category:
+      properties:
+        parent:
+          $ref: '#/components/schemas/Category'
+YAML;
+
+    expect((new OpenApiParser)->parse($yaml, 'yaml')->endpoints)->toHaveCount(1);
+});
+
+it('does not count hops between references as nesting', function () {
+    // 100 schemas, each containing the next and the last containing the
+    // first: shallow as a document, deep only if references are followed.
+    $schemas = [];
+    for ($index = 0; $index < 100; $index++) {
+        $schemas['Schema'.$index] = ['properties' => [
+            'next' => ['$ref' => '#/components/schemas/Schema'.(($index + 1) % 100)],
+        ]];
+    }
+
+    $document = (new OpenApiParser)->parse(openApiJson(['components' => ['schemas' => $schemas]]), 'json');
+
+    expect($document->endpoints)->toHaveCount(1);
+});
+
+it('rejects references that never reach a definition', function (array $overrides, string $pointer) {
+    try {
+        (new OpenApiParser)->parse(openApiJson($overrides), 'json');
+        test()->fail('Expected a parser error.');
+    } catch (OpenApiParseException $exception) {
+        expect($exception->reason)->toBe('ref_cycle')
+            ->and($exception->pointer)->toBe($pointer);
+    }
+})->with([
+    'two schemas' => [['components' => ['schemas' => [
+        'Order' => ['$ref' => '#/components/schemas/Purchase'],
+        'Purchase' => ['$ref' => '#/components/schemas/Order'],
+    ]]], '/components/schemas/Order/$ref'],
+    'a schema with siblings' => [['components' => ['schemas' => [
+        'Order' => ['$ref' => '#/components/schemas/Order', 'type' => 'object'],
+    ]]], '/components/schemas/Order/$ref'],
+    'two path items' => [['paths' => [
+        '/orders' => ['$ref' => '#/paths/~1purchases'],
+        '/purchases' => ['$ref' => '#/paths/~1orders'],
+    ]], '/paths/~1orders/$ref'],
+]);
+
+it('reports the reference that is missing or external, not the one that leads to it', function (string $reference, string $reason) {
+    try {
+        (new OpenApiParser)->parse(openApiJson(['components' => ['schemas' => [
+            'Alias' => ['$ref' => '#/components/schemas/Order'],
+            'Order' => ['$ref' => $reference],
+        ]]]), 'json');
+        test()->fail('Expected a parser error.');
+    } catch (OpenApiParseException $exception) {
+        expect($exception->reason)->toBe($reason)
+            ->and($exception->pointer)->toBe('/components/schemas/Order/$ref');
+    }
+})->with([
+    'missing' => ['#/components/schemas/Missing', 'malformed'],
+    'external' => ['https://example.com/order.json', 'external_ref'],
+]);
+
+it('normalizes operations from a path item behind several references', function () {
+    $document = (new OpenApiParser)->parse(openApiJson([
+        'paths' => ['/orders' => ['$ref' => '#/components/pathItems/alias']],
+        'components' => ['pathItems' => [
+            'alias' => ['$ref' => '#/components/pathItems/orders'],
+            // The callback leads back to the path: recursive, but defined.
+            'orders' => ['post' => [
+                'responses' => ['201' => ['description' => 'Created']],
+                'callbacks' => ['created' => ['{$request.body#/url}' => ['$ref' => '#/paths/~1orders']]],
+            ]],
+        ]],
+    ]), 'json');
+
+    expect($document->endpoints)->toBe([[
+        'path' => '/orders',
+        'method' => 'POST',
+        'operation_id' => null,
+        'summary' => null,
+    ]]);
+});
+
+it('follows a long chain of references once, within the 5 second budget', function () {
+    // 1,000 paths at the head of a 3,000-link chain: 3 million hops if each
+    // path followed it again (tens of seconds), 4,000 otherwise.
+    $pathItems = ['link3000' => ['get' => ['responses' => ['200' => ['description' => 'OK']]]]];
+    for ($index = 0; $index < 3000; $index++) {
+        $pathItems['link'.$index] = ['$ref' => '#/components/pathItems/link'.($index + 1)];
+    }
+    $paths = [];
+    for ($index = 0; $index < 1000; $index++) {
+        $paths['/orders/'.$index] = ['$ref' => '#/components/pathItems/link0'];
+    }
+    $body = openApiJson(['paths' => $paths, 'components' => ['pathItems' => $pathItems]]);
+
+    $startedAt = microtime(true);
+    $document = (new OpenApiParser)->parse($body, 'json');
+
+    expect($document->endpoints)->toHaveCount(1000)
+        ->and(microtime(true) - $startedAt)->toBeLessThan(5.0);
+});
+
+it('does not reuse the references of a previous document', function () {
+    $parser = new OpenApiParser;
+    $reference = ['Alias' => ['$ref' => '#/components/schemas/Order']];
+    $parser->parse(openApiJson(['components' => ['schemas' => [...$reference, 'Order' => ['type' => 'object']]]]), 'json');
+
+    expect(fn () => $parser->parse(openApiJson(['components' => ['schemas' => $reference]]), 'json'))
+        ->toThrow(OpenApiParseException::class, 'The local reference does not exist.');
+});
+
 it('limits the number of operations', function () {
     $paths = [];
     for ($index = 0; $index < 2001; $index++) {
@@ -157,7 +298,7 @@ it('limits the number of operations', function () {
         ->toThrow(OpenApiParseException::class, 'The document exceeds 2,000 operations.');
 });
 
-it('limits YAML nesting and reference expansion', function () {
+it('limits YAML nesting and the number of references', function () {
     $nested = ['value' => 'end'];
     for ($depth = 0; $depth < 65; $depth++) {
         $nested = ['child' => $nested];
@@ -179,5 +320,5 @@ it('limits YAML nesting and reference expansion', function () {
     expect(fn () => $parser->parse(openApiJson([
         'components' => ['schemas' => ['Order' => ['type' => 'object']]],
         'x-references' => $references,
-    ]), 'json'))->toThrow(OpenApiParseException::class, 'The document exceeds the reference expansion limit.');
+    ]), 'json'))->toThrow(OpenApiParseException::class, 'The document exceeds 10,000 references.');
 });
