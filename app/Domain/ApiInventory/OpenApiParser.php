@@ -89,7 +89,7 @@ final class OpenApiParser
             throw $this->error('malformed', '/paths', 'The paths field must be an object.');
         }
 
-        $this->validateTree($decoded, '', 0);
+        $this->validateTree($decoded, []);
 
         $endpoints = [];
         $templates = [];
@@ -172,53 +172,61 @@ final class OpenApiParser
         }
     }
 
-    private function validateTree(mixed $node, string $pointer, int $depth): void
+    /**
+     * The path travels as segments: joining them at every node would copy a
+     * huge key once per child (FIND-041).
+     *
+     * @param  list<int|string>  $segments
+     */
+    private function validateTree(mixed $node, array $segments): void
     {
-        $this->countNode($pointer);
-        if ($depth > self::MAX_DEPTH) {
-            throw $this->error('limit_exceeded', $pointer, 'The document exceeds the nesting limit.');
+        $this->countNode($segments);
+        if (count($segments) > self::MAX_DEPTH) {
+            throw $this->error('limit_exceeded', $segments, 'The document exceeds the nesting limit.');
         }
         if (! is_array($node)) {
             return;
         }
         foreach ($node as $key => $value) {
             if ($key === '$ref') {
-                $childPointer = $pointer.'/$ref';
+                $childSegments = [...$segments, '$ref'];
                 if (! is_string($value) || ! str_starts_with($value, '#/')) {
-                    throw $this->error('external_ref', $childPointer, 'Only local references are supported.');
+                    throw $this->error('external_ref', $childSegments, 'Only local references are supported.');
                 }
                 if (++$this->references > self::MAX_REFERENCES) {
-                    throw $this->error('limit_exceeded', $childPointer, 'The document exceeds 10,000 references.');
+                    throw $this->error('limit_exceeded', $childSegments, 'The document exceeds 10,000 references.');
                 }
                 // The target is inside this document, so this walk reaches it
                 // anyway. Following it here would reject recursive schemas and
                 // count every hop as nesting (ADR-0014, P3-T07 amendment).
-                $this->definitionOf($value, $childPointer);
+                $this->definitionOf($value, $childSegments);
 
                 continue;
             }
             if (! is_array($value)) {
-                // Scalars need no pointer unless they break the limit.
-                $this->countNode($pointer);
+                $this->countNode($segments);
 
                 continue;
             }
-            $this->validateTree($value, $pointer.'/'.$this->escape((string) $key), $depth + 1);
+            $this->validateTree($value, [...$segments, $key]);
         }
     }
 
-    private function countNode(string $pointer): void
+    /** @param  list<int|string>  $segments */
+    private function countNode(array $segments): void
     {
         if (++$this->nodes > self::MAX_NODES) {
-            throw $this->error('limit_exceeded', $pointer, 'The document exceeds the node limit.');
+            throw $this->error('limit_exceeded', $segments, 'The document exceeds the node limit.');
         }
     }
 
     /**
      * Follows a chain of references to its definition. A schema may contain
      * itself, but a chain that only leads to references defines nothing.
+     *
+     * @param  string|list<int|string>  $pointer
      */
-    private function definitionOf(string $reference, string $pointer): mixed
+    private function definitionOf(string $reference, string|array $pointer): mixed
     {
         $chain = [];
         while (! array_key_exists($reference, $this->definitions)) {
@@ -246,7 +254,8 @@ final class OpenApiParser
         return $this->definitions[$reference];
     }
 
-    private function resolveReference(string $reference, string $pointer): mixed
+    /** @param  string|list<int|string>  $pointer */
+    private function resolveReference(string $reference, string|array $pointer): mixed
     {
         $target = $this->document;
         foreach (explode('/', substr($reference, 2)) as $encodedPart) {
@@ -268,8 +277,13 @@ final class OpenApiParser
         return str_replace(['~', '/'], ['~0', '~1'], $part);
     }
 
-    private function error(string $reason, string $pointer, string $message): OpenApiParseException
+    /** @param  string|list<int|string>  $pointer a ready pointer, or the segments to build it from */
+    private function error(string $reason, string|array $pointer, string $message): OpenApiParseException
     {
+        if (is_array($pointer)) {
+            $pointer = implode('', array_map(fn (int|string $segment) => '/'.$this->escape((string) $segment), $pointer));
+        }
+
         return new OpenApiParseException($reason, $pointer, $message);
     }
 }

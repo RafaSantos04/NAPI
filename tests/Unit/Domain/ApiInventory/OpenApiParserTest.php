@@ -279,6 +279,33 @@ it('follows a long chain of references once, within the 5 second budget', functi
         ->and(microtime(true) - $startedAt)->toBeLessThan(5.0);
 });
 
+it('walks a document with a huge key within the 5 second budget', function () {
+    // 333,000 lists under a 1 MB key: copying the key into a pointer per list
+    // takes tens of seconds (FIND-041).
+    $body = openApiJson(['x-'.str_repeat('a', 1_000_000) => array_fill(0, 333_000, [])]);
+
+    $startedAt = microtime(true);
+    $document = (new OpenApiParser)->parse($body, 'json');
+
+    expect($document->endpoints)->toHaveCount(1)
+        ->and(microtime(true) - $startedAt)->toBeLessThan(5.0);
+});
+
+it('reports the escaped pointer of a nested error', function (mixed $node, string $reason, string $pointer) {
+    try {
+        (new OpenApiParser)->parse(openApiJson(['x-a/b~c' => ['ok', ['d' => $node]]]), 'json');
+        $this->fail('The document should be rejected.');
+    } catch (OpenApiParseException $exception) {
+        expect($exception->reason)->toBe($reason)
+            ->and($exception->pointer)->toBe($pointer);
+    }
+})->with([
+    'external reference' => [['$ref' => 'https://example.com/a.json'], 'external_ref', '/x-a~1b~0c/1/d/$ref'],
+    'missing reference' => [['$ref' => '#/missing'], 'malformed', '/x-a~1b~0c/1/d/$ref'],
+    'invalid escape in a reference' => [['$ref' => '#/x-a~2'], 'malformed', '/x-a~1b~0c/1/d/$ref'],
+    'reference to itself' => [['$ref' => '#/x-a~1b~0c/1/d'], 'ref_cycle', '/x-a~1b~0c/1/d/$ref'],
+]);
+
 it('does not reuse the references of a previous document', function () {
     $parser = new OpenApiParser;
     $reference = ['Alias' => ['$ref' => '#/components/schemas/Order']];
