@@ -321,7 +321,7 @@ describe('Archiving API specifications', function () {
             ->assertJsonPath('data.status', 'active');
 
         expect($specification->fresh()->archived_at)->toBeNull()
-            ->and(AuditLog::where('subject_id', $specification->id)->orderBy('created_at')->pluck('action')->all())
+            ->and(AuditLog::where('subject_id', $specification->id)->orderBy('id')->pluck('action')->all())
             ->toBe(['api_specification_archived', 'api_specification_restored']);
     });
 

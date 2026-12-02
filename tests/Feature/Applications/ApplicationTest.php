@@ -278,7 +278,7 @@ describe('Archiving applications', function () {
             ->assertJsonPath('data.status', 'active');
 
         expect($application->fresh()->archived_at)->toBeNull()
-            ->and(AuditLog::where('subject_id', $application->id)->orderBy('created_at')->pluck('action')->all())
+            ->and(AuditLog::where('subject_id', $application->id)->orderBy('id')->pluck('action')->all())
             ->toBe(['application_archived', 'application_restored']);
     });
 

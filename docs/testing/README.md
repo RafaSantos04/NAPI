@@ -79,6 +79,9 @@ the action`).
   perfil `admin`.
 - Auditoria verificada por **cardinalidade** (`count() === 1`), não só por
   `exists()`.
+- Ordem de eventos da auditoria: `orderBy('id')` ou `latest('id')`, nunca
+  `created_at`. O `CURRENT_TIMESTAMP` é o início da transação, e o
+  `RefreshDatabase` roda o teste numa só: todos os eventos empatam.
 - Negação de acesso verificada por status (404 ou 403), não pelo corpo.
 - Eventos: `Event::fake()` + `assertDispatched()` para o dispatch;
   requisição real + consulta em `audit_logs` para a reação.

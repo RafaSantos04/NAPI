@@ -347,7 +347,7 @@ describe('Archiving environments', function () {
             ->assertOk()
             ->assertJsonPath('data.status', 'active');
 
-        expect(AuditLog::where('subject_id', $environment->id)->orderBy('created_at')->pluck('action')->all())
+        expect(AuditLog::where('subject_id', $environment->id)->orderBy('id')->pluck('action')->all())
             ->toBe(['environment_archived', 'environment_restored']);
     });
 

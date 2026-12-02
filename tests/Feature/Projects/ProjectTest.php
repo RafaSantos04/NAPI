@@ -246,7 +246,7 @@ describe('Archiving projects', function () {
             ->assertOk()
             ->assertJsonPath('data.status', 'active');
         expect($project->fresh()->archived_at)->toBeNull()
-            ->and(AuditLog::where('subject_id', $project->id)->orderBy('created_at')->pluck('action')->all())
+            ->and(AuditLog::where('subject_id', $project->id)->orderBy('id')->pluck('action')->all())
             ->toBe(['project_archived', 'project_restored']);
     });
 
