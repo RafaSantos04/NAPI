@@ -41,6 +41,7 @@ app/
 │   ├── Enums/                 EnvironmentClassification
 │   ├── Exceptions/            {Project,Application,Environment}LifecycleException (409)
 │   └── ProjectTreeLock.php    Ordem de locks da árvore: ancestrais FOR SHARE, arquivado → 409 (P3)
+├── Domain/Assessments/        Avaliações manuais (P4, ADR-0015; só o enum até o T02)
 ├── Domain/ApiInventory/       Especificações OpenAPI (P3, ADR-0014)
 │   ├── Actions/               {Create,Update,Archive,Restore}ApiSpecification,
 │   │                          ImportApiSpecificationVersion (T04)

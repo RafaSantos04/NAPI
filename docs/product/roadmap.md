@@ -25,7 +25,7 @@ depois do Release Candidate do backend.
 | P2.5 | Platform Security Gate | concluída | proteção de credenciais, rate limiting, limites de corpo e de entrada e política de operações caras antes do P3 |
 | P2.6 | Visual Foundation / Admin Design System | em andamento, trilha paralela | identidade e componentes do backoffice sem misturar Blade com o futuro cliente Vue |
 | P3 | API Inventory / OpenAPI | concluída (JUDGE 2026-11-19) | import versionado e inventário consultável |
-| P4 | Assessments | planejada | assessment manual autorizado com workflow e checklist |
+| P4 | Assessments | em andamento (T01 e T02) | assessment manual autorizado com workflow e checklist |
 | P5 | Findings / Evidence | planejada | finding estruturado e evidência privada com redaction |
 | P6 | Retests | planejada | ciclo before/after, autoria e decisão rastreáveis |
 | P7 | Reports | planejada | snapshot reproduzível e compartilhamento revogável |
@@ -173,6 +173,9 @@ movido para o P13 em 2026-12-02: o admin não tem telas nem acesso de tenant.
 - registrar autorização e escopo antes de qualquer teste real.
 
 Gate: primeiro piloto conclui um assessment sem runner automatizado.
+
+Em andamento: veja o [relatório do P4](phases/p4-assessments.md) e o
+[ADR-0015](../architecture/decisions/ADR-0015-assessment-lifecycle-and-scope.md).
 
 ### P5 — Findings / Evidence
 

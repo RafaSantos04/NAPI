@@ -39,6 +39,8 @@ os componentes do backoffice Blade sem antecipar o cliente Vue; veja o
 [relatório do P2.6](phases/p2-6-visual-foundation.md).
 P3 implementou especificações OpenAPI por Application com versões imutáveis
 e inventário de endpoints; veja o [relatório do P3](phases/p3-api-inventory-openapi.md).
+P4 está em andamento: o modelo do assessment existe no banco, ainda sem API;
+veja o [relatório do P4](phases/p4-assessments.md).
 Os demais agregados comerciais continuam planejados. Antes de cada fase devem ser escritos e
 aceitos os ADRs listados no [roadmap](roadmap.md#decisões-arquiteturais-obrigatórias).
 

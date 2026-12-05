@@ -11,8 +11,8 @@ backend do P3 (19/11/2026).
 | Evidência | Resultado |
 |---|---|
 | Rotas próprias | 103 (`php artisan route:list --except-vendor`) |
-| Models / migrations / Actions | 17 / 27 / 42 |
-| Testes | 889, 4.653 assertions após o P3-T08 (871 após o JUDGE do P3, 682 após o P2.5) |
+| Models / migrations / Actions | 18 / 28 / 42 |
+| Testes | 973, 4.851 assertions após o P4-T02 (871 após o JUDGE do P3, 682 após o P2.5) |
 | Formatação | `composer lint` aprovado |
 | Análise estática | `composer analyse` aprovado, sem erros |
 | Stack instalada | Laravel 13.42, PHP 8.4.27, Sanctum 4.3, PostgreSQL, Pest 4.7 |
@@ -33,6 +33,7 @@ backend do P3 (19/11/2026).
 | Árvore P2 | Project, Application, Environment com FK composta, trigger de imutabilidade, arquivamento, papel `manager`, responsável e escopo autorizado | base para inventário OpenAPI e assessments |
 | Security gate P2.5 | proteção de credenciais única admin × API, limiter por usuário, conta privilegiada com token só no admin e senha reconfirmada, corpo até 64 KB, UTF-8, tetos de lista e senha (ADR-0013) | pré-requisito cumprido para o import OpenAPI do P3 |
 | Inventário P3 | especificação por Application, versão imutável com o original, import JSON/YAML sem rede (lock, cotas, idempotência, recusa auditada) e inventário de endpoints por versão (ADR-0014) | base dos assessments do P4 |
+| Assessment P4 (T02) | tabela `assessments` com FK composta Environment × versão, CHECKs de estado e vínculos imutáveis (ADR-0015); sem Action, rota ou permission ainda | fundação das transições do T03 |
 | Visual foundation P2.6 | tokens Cyber Zinc & Emerald, marca local, evolução do shell, home do admin e landing institucional pública | trilha em andamento; preserva o Blade como backoffice e o Vue para o P13 |
 
 As Fases 4.3 e 4.4 estão implementadas. O texto original do novo roadmap as
@@ -44,7 +45,8 @@ os controllers e os testes comprovam a entrega.
 - allowlist executável de alvo (o escopo autorizado do P2 é registro humano);
 - projeção de parâmetros, bodies, responses e tags do contrato (o original
   já fica guardado em cada versão);
-- assessment de cliente, finding comercial, evidência ou reteste;
+- fluxo de assessment de cliente (só a tabela existe), finding comercial,
+  evidência ou reteste;
 - filas/processamento assíncrono em uso, storage de evidências ou workers
   isolados;
 - frontend Vue, dashboard SaaS ou autenticação decidida para esse frontend;
@@ -74,7 +76,6 @@ Continuam relevantes:
 
 - FIND-024 enquanto o Security Lab existir (ele permanece desligado em
   produção);
-- FIND-042 e 043 (path longo e caractere NUL), no P3-T09, antes do P4-T02;
 - parcelas abertas de FIND-012, 015 e 020, conforme o recurso que as acionar;
 - os riscos operacionais e de MFA registrados na revisão de deploy.
 
@@ -87,6 +88,7 @@ O repositório tem um boundary multi-tenant testado e a árvore Project →
 Application → Environment com isolamento garantido pelo banco. O P2.5
 fechou o gate de abuso (credenciais, rate limiting, corpo e entrada) e o P3
 entregou o inventário OpenAPI versionado. Ele ainda não é um produto de API
-security para clientes: não há assessment, finding nem frontend comercial.
+security para clientes: do assessment só existe o modelo, e não há finding
+nem frontend comercial.
 Os próximos agregados reutilizam a FK composta do ADR-0012.
 

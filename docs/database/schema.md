@@ -34,6 +34,10 @@ erDiagram
     api_specifications ||--o{ api_specification_versions : "(organization_id, api_specification_id), restrict"
     organization_memberships ||--o{ api_specification_versions : "(organization_id, imported_by_membership_id), restrict"
     api_specification_versions ||--o{ api_endpoints : "(organization_id, api_specification_version_id), restrict"
+    environments ||--o{ assessments : "(organization_id, application_id, environment_id), restrict"
+    api_specifications ||--o{ assessments : "(organization_id, application_id, api_specification_id), restrict"
+    api_specification_versions ||--o{ assessments : "(api_specification_id, api_specification_version_id), restrict"
+    organization_memberships ||--o{ assessments : "(organization_id, *_membership_id), restrict"
 ```
 
 ## Tabelas
@@ -283,8 +287,32 @@ determinística é o índice único `api_endpoints_identity_unique` em
 a OpenAPI trata `/orders/{id}` e `/orders/{orderId}` como o mesmo path, e o
 parser recusa os dois no mesmo documento com 422 antes de o índice ser
 alcançado. O trigger `api_endpoints_append_only` usa a mesma função das
-versões. `text` sem teto próprio: o documento de 2 MB já limita o tamanho, e
-um valor longo não pode transformar um import válido em 500.
+versões. `text` sem teto na coluna: o parser limita o path a 2.000 bytes (o
+índice recusaria acima de 2.704, P3-T09), e o documento de 2 MB limita o resto.
+
+### `assessments` (P4-T02)
+
+| Coluna | Tipo | Constraint |
+|---|---|---|
+| `id` | ULID | PK |
+| `organization_id`, `application_id`, `environment_id` | ULID | FK composta → `environments(organization_id, application_id, id)` **restrict** |
+| `api_specification_id` | ULID | FK composta `(organization_id, application_id, api_specification_id)` → `api_specifications(organization_id, application_id, id)` **restrict** |
+| `api_specification_version_id` | ULID | FK composta `(api_specification_id, api_specification_version_id)` → `api_specification_versions(api_specification_id, id)` **restrict** |
+| `created_by_membership_id` | ULID | FK composta → `organization_memberships(organization_id, id)` **restrict** |
+| `title` | varchar(150) | |
+| `status` | varchar(20) | CHECK `draft` \| `in_progress` \| `completed` \| `cancelled` |
+| `authorized_from`, `authorized_until` | timestamp | nullable; CHECK fim depois do começo |
+| `authorized_scope`, `authorization_reference`, `responsible_membership_id` | text, varchar(255), ULID | cópia do Environment no início; nulas até lá |
+| `started_by_membership_id`, `started_at` | ULID, timestamp | nulas até o início |
+| `finished_by_membership_id`, `finished_at` | ULID, timestamp | só em `completed` e `cancelled` |
+| `cancellation_reason` | text | se e somente se `cancelled` |
+| `created_at`, `updated_at` | timestamp | |
+
+Uma avaliação manual de um Environment contra uma versão da especificação da
+mesma Application (ADR-0015). `assessments_start_check` aceita o início inteiro
+ou nenhum. O trigger `assessments_links_immutable` congela os vínculos e o
+criador, e `assessments_never_deleted` recusa DELETE. A ordem das transições e
+o congelamento do escopo são do T03. Não confundir com `security_test_runs`.
 
 ### `personal_access_tokens` (Sanctum)
 
@@ -377,10 +405,10 @@ de consultas sobre esta tabela.
 | UNIQUE composto | `organization_memberships` | um vínculo por User e Organization |
 | `SELECT … FOR UPDATE` | linha da Organization | serializa remoção/demote/disable de owners diferentes |
 | Trigger | `audit_logs` | trilha append-only mesmo sem Eloquent |
-| Trigger `napi_prevent_tenant_reassignment()` | `organization_memberships`, `projects`, `applications`, `environments` (P2) | congela tenant e pai: a FK composta valida o INSERT, o trigger impede mover a linha depois |
+| Trigger `napi_prevent_tenant_reassignment()` | `organization_memberships`, `projects`, `applications`, `environments` (P2), `assessments` (P4) | congela tenant e pai: a FK composta valida o INSERT, o trigger impede mover a linha depois |
 | FK composta | `projects` → `organization_memberships`, `applications` → `projects`, `environments` → `applications` e → `organization_memberships` (P2) | criador, pai e responsável sempre da mesma organização |
 | CHECK de classificação | `environments` (P2) | conjunto fechado; regras futuras (P10) dependem dele |
-| Trigger `napi_prevent_row_mutation()` | `api_specification_versions`, `api_endpoints` (P3) | o que um assessment avaliou não muda, nem por SQL direto |
+| Trigger `napi_prevent_row_mutation()` | `api_specification_versions`, `api_endpoints` (P3), DELETE de `assessments` (P4) | o que um assessment avaliou não muda, nem por SQL direto |
 | Índice único por expressão | `api_endpoints` (P3) | um endpoint por método e template de path em cada versão |
 
 P1 usa `restrict` nas duas FKs de `organization_memberships`, porque um

@@ -4,9 +4,10 @@
 
 ## Status
 
-Proposed (P4-T01, 2026-12-02). Nenhuma migration ou código do P4 existe ainda.
-Os pontos de [Decisões a confirmar](#decisões-a-confirmar) dependem do usuário;
-o texto abaixo adota a recomendação de cada um.
+Proposed (P4-T01, 2026-12-02), com as
+[seis decisões](#decisões-confirmadas) confirmadas pelo usuário na mesma data.
+A implementação segue este texto a partir do T02; o JUDGE do T08 o confere item
+a item antes de ele passar a Accepted, como no P3.
 
 Já decidido com o usuário:
 
@@ -103,7 +104,9 @@ O NAPI não envia tráfego ao alvo no P4. Automação, egress e SSRF são do P10
    assessment novo, e o histórico fica.
 6. **O banco recusa o que não pode existir:**
    - CHECK de `status` e de coerência: em `draft`, as colunas de escopo e de
-     início são nulas; em `in_progress` e `completed`, obrigatórias; as de fim
+     início são nulas; em `in_progress` e `completed`, obrigatórias, com a
+     janela; em `cancelled`, todas nulas ou todas preenchidas. `authorization_reference`
+     é opcional, como no Environment, mas só existe com o início. As de fim
      só existem em `completed` e `cancelled`; `cancellation_reason`, só em
      `cancelled`; `authorized_until > authorized_from`;
    - trigger `napi_prevent_tenant_reassignment()` (existente) nos vínculos do
@@ -211,9 +214,11 @@ O NAPI não envia tráfego ao alvo no P4. Automação, egress e SSRF são do P10
     O `_started` registra ambiente, versão, janela e o SHA-256 do escopo, e não
     o texto. `cancellation_reason` e `notes` também não entram na trilha.
 
-## Decisões a confirmar
+## Decisões confirmadas
 
-| # | Pergunta | Recomendação adotada no texto | Alternativa |
+O usuário aprovou as seis recomendações em 2026-12-02.
+
+| # | Pergunta | Decisão | Alternativa descartada |
 |---|---|---|---|
 | A | Quem inicia e conclui? | owner e manager (item 18) | member também; mais ágil em equipe pequena, mas quem edita o escopo o confirma |
 | B | Quando copiar o escopo? | no `start`, com confirmação por hash (itens 10 e 11) | na criação; um rascunho antigo iniciaria com escopo vencido |
@@ -289,7 +294,7 @@ Testes obrigatórios, exigidos pelo JUDGE do P4-T08:
 | Tabela de transições | não | `audit_logs` | — | não se aplica | não criar |
 | Pacote de máquina de estados | não | — | enum | não se aplica | não adotar |
 | Templates de checklist | não | — | — | não se aplica | não criar |
-| Coluna de tipo | não | — | default em migration futura | não se aplica | não criar (ponto E) |
+| Coluna de tipo | não | — | default em migration futura | não se aplica | não criar (decisão E) |
 
 ## References
 
