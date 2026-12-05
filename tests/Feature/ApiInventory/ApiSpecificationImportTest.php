@@ -76,6 +76,19 @@ function importInto(ApiSpecification $specification, ?User $user, string $body, 
     );
 }
 
+/**
+ * A path of $bytes that does not repeat itself, the same on every run.
+ */
+function incompressiblePath(int $bytes): string
+{
+    $text = '';
+    for ($block = 0; strlen($text) < $bytes; $block++) {
+        $text .= strtr(base64_encode(hash('sha512', (string) $block, true)), '+/=', '-_.');
+    }
+
+    return '/'.substr($text, 0, $bytes - 1);
+}
+
 function versionsUrl(ApiSpecification $specification, string $suffix = ''): string
 {
     return "/api/v1/organizations/{$specification->organization_id}/api-specifications/{$specification->id}/versions{$suffix}";
@@ -201,6 +214,18 @@ describe('Importing OpenAPI documents', function () {
         importInto($specification, $owner, $body, server: ['CONTENT_LENGTH' => strlen($body)])->assertCreated();
     });
 
+    // PostgreSQL compresses index entries, so only a path that does not
+    // repeat itself reaches the size the unique index refuses (FIND-042).
+    it('stores the longest accepted path even when it does not compress', function () {
+        $owner = User::factory()->create();
+        $specification = importableSpecification($owner);
+        $path = incompressiblePath(2000);
+
+        importInto($specification, $owner, json_encode(openApiDocumentWith([['get', $path]]), JSON_THROW_ON_ERROR))->assertCreated();
+
+        expect(ApiEndpoint::sole()->path)->toBe($path);
+    });
+
     it('rolls the version and its inventory back when the audit entry cannot be stored', function () {
         $owner = User::factory()->create();
         $specification = importableSpecification($owner);
@@ -258,8 +283,27 @@ describe('Refusing OpenAPI imports', function () {
         'protocol-relative reference' => [json_encode(openApiDocumentWith(overrides: ['components' => ['schemas' => ['Order' => ['$ref' => '//attacker.test/order.json']]]])), 'application/json', 'external_ref', '/components/schemas/Order/$ref'],
         'title above 255 characters' => [json_encode(openApiDocumentWith(overrides: ['info' => ['title' => str_repeat('t', 256), 'version' => '1']])), 'application/json', 'limit_exceeded', '/info/title'],
         'info version above 100 characters' => [json_encode(openApiDocumentWith(overrides: ['info' => ['title' => 'Orders', 'version' => str_repeat('9', 101)]])), 'application/json', 'limit_exceeded', '/info/version'],
+        // PostgreSQL stores no null character, in text or in jsonb (FIND-043).
+        'null character in a path' => [json_encode(openApiDocumentWith([['get', "/a\0b"], ['get', '/a']])), 'application/json', 'malformed', '/paths/~1a\u0000b'],
+        'null character only in the pointer' => [json_encode(openApiDocumentWith(overrides: ["x-\0" => ['$ref' => 'order.yaml']])), 'application/json', 'external_ref', '/x-\u0000/$ref'],
+        'null byte in the document' => ["openapi: 3.1.0\ninfo: {title: Orders, version: '1'}\npaths: {}\n# \0\n", 'application/yaml', 'malformed', ''],
         'OpenAPI patch number out of range' => [json_encode(openApiDocumentWith(overrides: ['openapi' => '3.1.'.str_repeat('9', 30)])), 'application/json', 'unsupported_version', '/openapi'],
     ]);
+
+    it('refuses a path above 2,000 bytes with 422 and audits it, capping the pointer', function () {
+        $owner = User::factory()->create();
+        $specification = importableSpecification($owner);
+        $path = incompressiblePath(3001);
+
+        importInto($specification, $owner, json_encode(openApiDocumentWith([['get', $path]]), JSON_THROW_ON_ERROR))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.0.message', 'A path exceeds 2,000 bytes.');
+
+        $meta = AuditLog::where('action', 'api_specification_import_rejected')->sole()->meta;
+        expect($meta['reason'])->toBe('limit_exceeded')
+            ->and(strlen($meta['pointer']))->toBeLessThanOrEqual(258);
+        expect(ApiSpecificationVersion::count())->toBe(0);
+    });
 
     it('rejects other media types with 415, without auditing', function (string $contentType) {
         $owner = User::factory()->create();

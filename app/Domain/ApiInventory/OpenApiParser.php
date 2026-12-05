@@ -18,6 +18,10 @@ final class OpenApiParser
 
     private const MAX_DEPTH = 64;
 
+    // The path is part of api_endpoints_identity_unique, and PostgreSQL
+    // refuses an index entry above 2,704 bytes (FIND-042).
+    private const MAX_PATH_BYTES = 2000;
+
     private const MAX_OPERATIONS = 2000;
 
     private const MAX_REFERENCES = 10000;
@@ -52,6 +56,8 @@ final class OpenApiParser
         if (preg_match('//u', $rawDocument) !== 1) {
             throw $this->error('malformed', '', 'The document must be valid UTF-8.');
         }
+        // A YAML comment may carry one, and raw_document would be cut there.
+        $this->rejectNullCharacter($rawDocument, '');
 
         $decoded = $this->decode($rawDocument, $format);
         if (! is_array($decoded) || array_is_list($decoded)) {
@@ -82,6 +88,7 @@ final class OpenApiParser
             if (mb_strlen($info[$field]) > $maxLength) {
                 throw $this->error('limit_exceeded', '/info/'.$field, "This field exceeds {$maxLength} characters.");
             }
+            $this->rejectNullCharacter($info[$field], '/info/'.$field);
         }
 
         $paths = $decoded['paths'] ?? null;
@@ -98,6 +105,10 @@ final class OpenApiParser
             if (! is_string($path) || ! str_starts_with($path, '/') || str_contains($path, '?') || str_contains($path, '#')) {
                 throw $this->error('malformed', $pathPointer, 'A path must start with / and contain no query or fragment.');
             }
+            if (strlen($path) > self::MAX_PATH_BYTES) {
+                throw $this->error('limit_exceeded', $pathPointer, 'A path exceeds 2,000 bytes.');
+            }
+            $this->rejectNullCharacter($path, $pathPointer);
             $template = self::pathTemplate($path);
             if (isset($templates[$template])) {
                 throw $this->error('malformed', $pathPointer, 'Paths that differ only in parameter names are identical.');
@@ -131,6 +142,7 @@ final class OpenApiParser
                     if (isset($operation[$field]) && ! is_string($operation[$field])) {
                         throw $this->error('malformed', $pointer.'/'.$field, 'This field must be a string.');
                     }
+                    $this->rejectNullCharacter($operation[$field] ?? '', $pointer.'/'.$field);
                 }
                 $endpoints[] = [
                     'path' => $path,
@@ -272,6 +284,15 @@ final class OpenApiParser
         return $target;
     }
 
+    // Only for text the import stores: PostgreSQL has no null character, and
+    // the driver would cut the value there (FIND-043). A schema may use one.
+    private function rejectNullCharacter(string $text, string $pointer): void
+    {
+        if (str_contains($text, "\0")) {
+            throw $this->error('malformed', $pointer, 'This text must not contain a null character.');
+        }
+    }
+
     private function escape(string $part): string
     {
         return str_replace(['~', '/'], ['~0', '~1'], $part);
@@ -284,6 +305,8 @@ final class OpenApiParser
             $pointer = implode('', array_map(fn (int|string $segment) => '/'.$this->escape((string) $segment), $pointer));
         }
 
-        return new OpenApiParseException($reason, $pointer, $message);
+        // Any key may be in the pointer, and the audit entry is jsonb, which
+        // refuses a null character (FIND-043).
+        return new OpenApiParseException($reason, str_replace("\0", '\u0000', $pointer), $message);
     }
 }

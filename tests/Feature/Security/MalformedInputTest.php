@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Profile;
+use App\Models\User;
+use Database\Factories\UserFactory;
 
 // P2.5-T04 / ADR-0013, item 26 (FIND-026): text that is not valid UTF-8 is a
 // malformed request (400) in both groups, before validation, route binding
@@ -47,6 +49,60 @@ describe('Invalid UTF-8 is refused with 400', function () {
         'Latin-1 key' => [['name' => 'França', LATIN1_TEXT => 'x']],
         'nested value' => [['name' => 'França', 'extra' => ['deep' => [LATIN1_TEXT]]]],
     ]);
+});
+
+// P3-T09 (FIND-043): U+0000 is valid UTF-8, but PostgreSQL does not store it.
+// The driver cuts the value there, and bcrypt refuses it with an exception.
+describe('A null character is refused with 400', function () {
+    it('refuses a null character in a JSON value, key or nested value', function (array $body) {
+        asToken(seededUser('admin'), 'POST', '/api/v1/profiles', ['slug' => 'null-character', ...$body])
+            ->assertBadRequest()
+            ->assertJsonPath('message', 'The request contains a null character.');
+
+        expect(Profile::where('slug', 'null-character')->exists())->toBeFalse();
+    })->with([
+        'value' => [['name' => "a\0b"]],
+        'key' => [['name' => 'Name', "a\0b" => 'x']],
+        'nested value' => [['name' => 'Name', 'extra' => ['deep' => ["a\0b"]]]],
+    ]);
+
+    it('refuses a null character in a query value', function () {
+        $owner = seededUser('dev');
+        $organization = organizationFor($owner);
+
+        asToken($owner, 'GET', "/api/v1/organizations/{$organization->id}/projects?search=a%00b")
+            ->assertBadRequest();
+    });
+
+    // Every route parameter is a ULID or a number, so the path needs no check
+    // of its own; the driver would cut the value and find the record.
+    it('returns 404 for a null character after an existing id in the path', function () {
+        $profile = Profile::firstOrFail();
+
+        asToken(seededUser('admin'), 'GET', "/api/v1/profiles/{$profile->id}%00")
+            ->assertNotFound();
+    });
+
+    it('refuses a null character in an admin form', function () {
+        $this->actingAs(seededUser('admin'))
+            ->post('/admin/profiles', ['name' => "a\0b", 'slug' => 'null-character'])
+            ->assertBadRequest();
+
+        expect(Profile::where('slug', 'null-character')->exists())->toBeFalse();
+    });
+
+    it('refuses a null character in a password, which is never trimmed', function () {
+        $password = UserFactory::password()."\0";
+
+        asToken(seededUser('admin'), 'POST', '/api/v1/users', [
+            'name' => 'Null Character',
+            'email' => 'null-character@example.com',
+            'password' => $password,
+            'password_confirmation' => $password,
+        ])->assertBadRequest();
+
+        expect(User::where('email', 'null-character@example.com')->exists())->toBeFalse();
+    });
 });
 
 describe('Valid UTF-8 keeps working', function () {

@@ -306,6 +306,46 @@ it('reports the escaped pointer of a nested error', function (mixed $node, strin
     'reference to itself' => [['$ref' => '#/x-a~1b~0c/1/d'], 'ref_cycle', '/x-a~1b~0c/1/d/$ref'],
 ]);
 
+// PostgreSQL stores no null character: the driver would cut the value there,
+// and jsonb would refuse it in the audit entry (FIND-043).
+it('rejects a null character in the text it stores', function (string $body, string $format, string $pointer) {
+    try {
+        (new OpenApiParser)->parse($body, $format);
+        $this->fail('The document should be rejected.');
+    } catch (OpenApiParseException $exception) {
+        expect($exception->reason)->toBe('malformed')
+            ->and($exception->pointer)->toBe($pointer)
+            ->and($exception->getMessage())->toContain('null character');
+    }
+})->with([
+    'path' => [openApiJson(['paths' => ["/a\0b" => ['get' => ['responses' => ['200' => []]]]]]), 'json', '/paths/~1a\u0000b'],
+    'title' => [openApiJson(['info' => ['title' => "\0Orders", 'version' => '1']]), 'json', '/info/title'],
+    'info version' => [openApiJson(['info' => ['title' => 'Orders', 'version' => "1\0"]]), 'json', '/info/version'],
+    'operationId' => [openApiJson(['paths' => ['/a' => ['get' => ['operationId' => "a\0b", 'responses' => ['200' => []]]]]]), 'json', '/paths/~1a/get/operationId'],
+    'summary' => [openApiJson(['paths' => ['/a' => ['get' => ['summary' => "a\0b", 'responses' => ['200' => []]]]]]), 'json', '/paths/~1a/get/summary'],
+    'escaped in YAML' => ["openapi: 3.1.0\ninfo: {title: \"a\\0b\", version: '1'}\npaths: {}\n", 'yaml', '/info/title'],
+    'raw byte in YAML' => ["openapi: 3.1.0\ninfo: {title: Orders, version: '1'}\npaths: {}\n# \0\n", 'yaml', ''],
+    'raw byte in JSON' => [openApiJson()."\0", 'json', ''],
+]);
+
+it('accepts a null character in text it does not store', function () {
+    $document = (new OpenApiParser)->parse(openApiJson(['components' => ['schemas' => ['Char' => ['default' => "\0"]]]]), 'json');
+
+    expect($document->endpoints)->toHaveCount(1);
+});
+
+it('limits a path to 2,000 bytes', function (string $path, bool $isAccepted) {
+    $parse = fn () => (new OpenApiParser)->parse(openApiJson(['paths' => [$path => ['get' => ['responses' => ['200' => []]]]]]), 'json');
+
+    $isAccepted
+        ? expect($parse()->endpoints[0]['path'])->toBe($path)
+        : expect($parse)->toThrow(OpenApiParseException::class, 'A path exceeds 2,000 bytes.');
+})->with([
+    'at the limit' => ['/'.str_repeat('a', 1999), true],
+    'above the limit' => ['/'.str_repeat('a', 2000), false],
+    'above the limit in bytes, not characters' => ['/'.str_repeat('é', 1000), false],
+]);
+
 it('does not reuse the references of a previous document', function () {
     $parser = new OpenApiParser;
     $reference = ['Alias' => ['$ref' => '#/components/schemas/Order']];
