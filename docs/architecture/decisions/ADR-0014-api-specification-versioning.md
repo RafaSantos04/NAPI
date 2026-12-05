@@ -384,6 +384,21 @@ esta emenda.
    original e projeta só as operações. Quem um dia projetar schemas (P4 em
    diante) trata a recursão; não pode presumir um documento acíclico.
 
+## Emenda (P3-T09, 2026-12-02)
+
+Resolve FIND-042 e FIND-043, com aprovação do usuário.
+
+1. **Path até 2.000 bytes** (não caracteres): acima, 422 `limit_exceeded`. O
+   índice `api_endpoints_identity_unique` inclui o path, e uma entrada de
+   B-tree do PostgreSQL vai até 2.704 bytes.
+2. **Caractere NUL é recusado** com 422 `malformed` no documento bruto e em todo
+   texto projetado (`info.title`, `info.version`, path, `operationId` e
+   `summary`): o PostgreSQL não o guarda, e o driver cortaria o valor. No
+   resto do contrato ele continua aceito, porque só o original o guarda, e
+   como sequência de escape.
+3. **O pointer do erro mostra o NUL como `\u0000`**, porque qualquer chave
+   pode estar nele e o `jsonb` da auditoria o recusa.
+
 ## References
 
 - ADR-0011 (tenant explícito e catálogo fixo de papéis), ADR-0012 (árvore e

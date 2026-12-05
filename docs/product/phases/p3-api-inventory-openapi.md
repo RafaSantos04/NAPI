@@ -35,6 +35,7 @@ T01 fixou o modelo e as decisões no
 | T06 | JUDGE; FIND-039 e FIND-040 corrigidos; versões com ids reais na suíte de segurança da árvore; medição de ponta a ponta; ADR-0014 Accepted | alterações do T06 |
 | T07 | `$ref` recursivo aceito; cadeia só de referências recusada; emenda ao ADR-0014 (2026-12-02) | alterações do T07 |
 | T08 | JSON pointer montado só em erro; FIND-041 resolvido; FIND-042 e 043 abertos (2026-12-02) | alterações do T08 |
+| T09 | path até 2.000 bytes e caractere NUL recusado; FIND-042 e 043 resolvidos; emendas aos ADR-0013 e 0014 (2026-12-02) | alterações do T09 |
 
 O parser recebe bytes e formato já selecionado pelo `Content-Type`. A rota
 HTTP, o limite antes da leitura do corpo, a autorização, a auditoria e a
@@ -184,8 +185,8 @@ assertions), `composer lint` e `composer analyse` aprovados em 19/11/2026.
 | `Feature/ApiInventory/ApiSpecificationTest.php` | 37 |
 | `Feature/ApiInventory/ApiSpecificationIntegrityTest.php` | 16 |
 | `Feature/ApiInventory/ApiEndpointIntegrityTest.php` | 9 (T03) |
-| `Unit/Domain/ApiInventory/OpenApiParserTest.php` | 39 (21 até o T06, 13 no T07, 5 no T08) |
-| `Feature/ApiInventory/ApiSpecificationImportTest.php` | 48 (33 no T04, 15 no JUDGE) |
+| `Unit/Domain/ApiInventory/OpenApiParserTest.php` | 51 (21 até o T06, 13 no T07, 5 no T08, 12 no T09) |
+| `Feature/ApiInventory/ApiSpecificationImportTest.php` | 53 (33 no T04, 15 no JUDGE, 5 no T09) |
 | `Feature/ApiInventory/ApiEndpointTest.php` | 12 (T05) |
 | `Feature/Security/RouteCoverageTest.php` | +1 (T04): o import aplica 2 MB depois de autenticação, permissão e cotas |
 | `Feature/Projects/ProjectTreeLockTest.php` | 1 |
@@ -345,7 +346,7 @@ Conferência da seção Security Impact do ADR-0014, item a item:
 
 - **Novos no JUDGE e resolvidos:** FIND-039 (Low) e FIND-040 (Low).
 - **Achado no T07, resolvido no T08:** FIND-041 (Low), anterior à mudança.
-- **Achados no T08, abertos (P3-T09):** FIND-042 e FIND-043 (Low), anteriores à mudança.
+- **Achados no T08, resolvidos no T09:** FIND-042 e FIND-043 (Low), anteriores à mudança.
 - Detalhes em [findings](../../findings/README.md).
 
 Verificações do T06: 21 testes novos, suíte completa com 871 testes (4.623
@@ -438,6 +439,40 @@ Sem Abstraction Review: nenhum padrão se repetiu. 889 testes (4.653
 assertions), `composer lint` e `composer analyse` aprovados. A mesma revisão
 conferiu a regex de `pathTemplate()`, no PHP e no índice: sem custo quadrático
 medido (400 KB em menos de 0,01 s no PHP, 32 KB no PostgreSQL).
+
+## T09 — Path longo e caractere NUL (2026-12-02)
+
+O PostgreSQL recusa uma entrada de índice acima de 2.704 bytes e não guarda
+NUL. O parser não conferia nenhum dos dois, e o `RejectInvalidUtf8` também
+deixava o NUL passar, porque U+0000 é UTF-8 válido.
+
+| Entrada | Antes | Depois |
+|---|---|---|
+| path de 3.001 caracteres que não comprime | 500 (`54000`) | 422 auditado |
+| paths `/a\u0000b` e `/a` juntos | 500 (`23505`) | 422 auditado |
+| recusa com NUL no pointer | 500 (`22P05`), fora da trilha | 422 auditado, pointer com `\u0000` |
+| byte NUL num comentário YAML | 201, original gravado cortado | 422 auditado |
+| NUL em campo JSON, formulário ou query | 201, 302 ou 200 | 400 |
+| NUL na senha (`POST /users`) | 500 (bcrypt) | 400 |
+
+Treze mutações, todas pegas: cada uma das quatro checagens de NUL do parser, o
+pointer, o limite em caracteres, o limite deslocado em um, o limite maior que
+o do índice, a checagem do middleware, as chaves, os valores aninhados, a
+query e o JSON bruto.
+
+| Componente | Precisa existir? | Já existia? | Laravel/PHP/PostgreSQL resolve? | Precisa ser vulnerável de verdade? | Decisão |
+|---|---|---|---|---|---|
+| Teto de path | sim | limites do parser | o índice recusa, mas com 500 | não se aplica | constante e uma checagem |
+| `rejectNullCharacter()` | sim: quatro usos no parser | não | PHP (`str_contains`) | não se aplica | criado, privado |
+| NUL nas demais entradas | sim | `RejectInvalidUtf8` | `TrimStrings` só tira das pontas | não se aplica | mesmo middleware, uma travessia com a checagem por parâmetro |
+| Middleware novo | não | `RejectInvalidUtf8` | — | não se aplica | não criado; o nome antigo fica, e o docblock diz o que mais ele recusa |
+| Regra de validação por campo | não | — | — | não se aplica | não criada; teria de ser lembrada em cada request (ADR-0013) |
+| Checagem do path da URL | não | ULID e `whereNumber` | 404 | não se aplica | não criada; teste registra o 404 |
+| CHECK ou coluna nova | não | — | o tipo `text` já não guarda NUL | não se aplica | não criado |
+
+Sem Abstraction Review: o parser e o middleware respondem de formas diferentes
+(422 auditado e 400), e uma linha de `str_contains` não pede abstração. 913
+testes (4.736 assertions), `composer lint` e `composer analyse` aprovados.
 
 ## Abstraction Review
 

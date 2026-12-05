@@ -74,8 +74,8 @@ Nos demais casos, a evidência é a leitura do código citado.
 | [FIND-039](#find-039--campos-longos-do-documento-derrubam-o-import-com-500) | Campos longos do documento derrubam o import com 500 | Security | Low | — | — (aberto e resolvido no JUDGE do P3) |
 | [FIND-040](#find-040--tags-php-do-yaml-viram-null-em-silêncio) | Tags PHP do YAML viram `null` em silêncio | Security | Low | — | — (aberto e resolvido no JUDGE do P3) |
 | [FIND-041](#find-041--chave-gigante-no-contrato-estoura-o-orçamento-do-import) | Chave gigante no contrato estoura o orçamento do import | Security | Low | — | — (aberto no P3-T07, resolvido no P3-T08) |
-| [FIND-042](#find-042--path-longo-derruba-o-import-com-500) | Path longo derruba o import com 500 | Security | Low | — | — (aberto no P3-T08, OPEN) |
-| [FIND-043](#find-043--caractere-nul-trunca-textos-e-derruba-a-auditoria-da-recusa) | Caractere NUL trunca textos e derruba a auditoria da recusa | Security | Low | — | — (aberto no P3-T08, OPEN) |
+| [FIND-042](#find-042--path-longo-derruba-o-import-com-500) | Path longo derruba o import com 500 | Security | Low | — | — (aberto no P3-T08, resolvido no P3-T09) |
+| [FIND-043](#find-043--caractere-nul-trunca-textos-e-derruba-a-auditoria-da-recusa) | Caractere NUL trunca textos e derruba a auditoria da recusa | Security | Low | — | — (aberto no P3-T08, resolvido no P3-T09) |
 
 Contagem: 1 High · 14 Medium · 24 Low · 4 Improvement. Nenhum Critical.
 
@@ -83,7 +83,8 @@ Em 2026-11-01: FIND-038 **RESOLVED** (seeder de demonstração só em `local` e
 `testing`). Ficam **2 OPEN** (FIND-008 e 024).
 
 Em 2026-12-02: FIND-041 aberto no P3-T07 e **RESOLVED** no P3-T08, que abriu
-FIND-042 e 043. Ficam **4 OPEN** (FIND-008, 024, 042 e 043).
+FIND-042 e 043; os dois foram **RESOLVED** no P3-T09. Ficam **2 OPEN**
+(FIND-008 e 024).
 
 Após o JUDGE do P2.5 (2026-10-30): FIND-037 aberto e **RESOLVED**; FIND-038
 **OPEN**, fora do escopo do gate. Ficam **3 OPEN** (FIND-008, 024 e 038).
@@ -2101,7 +2102,14 @@ Limitar o path no parser (422, `limit_exceeded`, com pointer) abaixo do que o
 
 ### Status
 
-**Status:** OPEN (P3-T09)
+**Status:** RESOLVED (P3-T09, 2026-12-02)
+
+**Resolution:** `OpenApiParser` recusa path acima de 2.000 bytes com 422
+(`limit_exceeded`), auditado (emenda do ADR-0014).
+
+**Tests:** `OpenApiParserTest` (`limits a path to 2,000 bytes`) e
+`ApiSpecificationImportTest` (`stores the longest accepted path even when it
+does not compress`, contra o índice real; `refuses a path above 2,000 bytes…`).
 
 ---
 
@@ -2137,4 +2145,24 @@ junto do middleware que já recusa UTF-8 inválido, para as demais entradas.
 
 ### Status
 
-**Status:** OPEN (P3-T09)
+**Status:** RESOLVED (P3-T09, 2026-12-02)
+
+O RED do T09 mostrou mais dois casos: senha com NUL em `POST /users` dava
+**500** (o bcrypt recusa), e um byte NUL num comentário YAML dava 201 com o
+`raw_document` cortado, diferente do hash gravado.
+
+**Resolution:** o parser recusa (422, `malformed`, auditado) byte NUL no
+documento e NUL em todo texto que o import grava; o pointer mostra o caractere
+como `\u0000`. `RejectInvalidUtf8` recusa NUL em chaves e valores de query,
+formulário e JSON (400, `The request contains a null character.`). NUL num
+texto não projetado, como o `default` de um schema, continua aceito.
+
+**Limite conhecido:** o `TrimStrings` global roda antes e já remove NUL das
+pontas de campos comuns, como faz com espaços; o valor gravado é o mesmo da
+resposta. Path da URL não precisa de checagem: todo parâmetro de rota é ULID
+ou número, e o resultado é 404.
+
+**Tests:** `OpenApiParserTest` (`rejects a null character in the text it
+stores`, oito casos), `ApiSpecificationImportTest` (três casos na recusa
+auditada) e `MalformedInputTest` (`A null character is refused with 400`).
+Treze mutações nos dois arquivos, todas pegas.

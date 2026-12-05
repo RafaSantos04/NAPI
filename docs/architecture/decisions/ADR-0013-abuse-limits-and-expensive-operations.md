@@ -374,6 +374,14 @@ limite do threat model para locks. Além do teste acima, ela é verificada
 manualmente com requisições paralelas contra o PostgreSQL, e o resultado vai
 para o relatório da fase.
 
+## Emenda (P3-T09, 2026-12-02)
+
+**Item 26 inclui o caractere NUL** (FIND-043). U+0000 é UTF-8 válido, mas o
+PostgreSQL não o guarda e o bcrypt o recusa com exceção. `RejectInvalidUtf8`
+responde 400 (`The request contains a null character.`) para chaves e valores
+de query, formulário e JSON decodificado. O path da URL não precisa: todo
+parâmetro de rota é ULID ou número.
+
 ## References
 
 - [Findings](../../findings/README.md): FIND-016, 018, 026 a 036
