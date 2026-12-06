@@ -19,6 +19,10 @@
 > **Update 2026-12-06 (Agent System V1):** ENG-FIND-028 resolved by an
 > approved constitutional amendment; ENG-FIND-030 and 031 were added. Report:
 > [2026-12-06-agent-system-v1.md](../reports/2026-12-06-agent-system-v1.md).
+>
+> **Update 2026-12-06 (governance follow-up):** ENG-FIND-030 and 031
+> resolved by explicit Engineering Owner decisions
+> ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)).
 
 ## Summary
 
@@ -53,8 +57,8 @@
 | [ENG-FIND-027](#eng-find-027) | Entrypoints `CLAUDE.md` and `AGENTS.md` are git-ignored | Governance | TECH-DEBT | YES | RESOLVED 2026-12-06 |
 | [ENG-FIND-028](#eng-find-028) | Constitution §4 lists nine authority levels; Governance uses ten | Governance | INCONSISTENT (text only) | YES | RESOLVED 2026-12-06 |
 | [ENG-FIND-029](#eng-find-029) | Statements in `docs/` to align with the Governance | Documentation | INCONSISTENT | NO | OPEN |
-| [ENG-FIND-030](#eng-find-030) | Authority of the unconfirmed text of a *Proposed* ADR is not written | Governance | INCONSISTENT | YES | OPEN |
-| [ENG-FIND-031](#eng-find-031) | Entrypoints still say agent roles are "not defined yet" | Documentation | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-030](#eng-find-030) | Authority of the unconfirmed text of a *Proposed* ADR is not written | Governance | INCONSISTENT | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-031](#eng-find-031) | Entrypoints still say agent roles are "not defined yet" | Documentation | INCONSISTENT | NO | RESOLVED 2026-12-06 |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -661,9 +665,38 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 
 - **Area:** Governance
 - **Classification:** INCONSISTENT
-- **Status:** OPEN. Does not block P4-T03: as an R3 task with a lifecycle
-  change, its approach needs Engineering Owner approval before
-  implementation anyway ([RISK_MATRIX.md R3](RISK_MATRIX.md#r3--high)).
+- **Status:** RESOLVED
+  - **Engineering Owner decision (2026-12-06):** a *Proposed* ADR does not
+    carry full architectural authority. Decisions explicitly confirmed or
+    approved by the Engineering Owner are binding; proposed or unconfirmed
+    text is informative and cannot, on its own, authorize a behavior
+    change; an open decision is escalated when an implementation depends
+    on it. ADR-0015 stays *Proposed*. For P4-T03: it may implement the
+    structural transitions and invariants of its approved scope without
+    anticipating P4-T06 and P4-T07, and `start` and `complete` must not
+    become externally reachable while their mandatory preconditions that
+    depend on P4-T06 and P4-T07 are not integrated. Internal code prepared
+    for a future dependency may exist only when it is not externally
+    reachable and violates no approved invariant.
+  - **Resolution:** Governance §2.3 formalizes how Level 3 reads a
+    *Proposed* ADR (CONFIRMED, PROPOSED, OPEN) and the framing line for a
+    task-scoped approval, without changing the hierarchy. Governance §6.5
+    formalizes the rule on unreachable partial implementation. §13 records
+    the three decisions. DOMAIN_MODEL §3.5 replaces "implement only what it
+    states" with that reading, records the P4-T03 boundary, and lists the
+    ADR-0015 items T03 depends on with their binding status. The Engineering
+    Manager, Backend Engineer and Engineering Assurance roles point to
+    §2.3 and §6.5.
+  - **Evidence:** [GOVERNANCE.md §2.3](GOVERNANCE.md#23-reading-a-proposed-adr),
+    [§6.5](GOVERNANCE.md#65-internal-preparation-for-a-future-dependency),
+    [§13](GOVERNANCE.md#13-decision-log);
+    [DOMAIN_MODEL.md §3.5](../architecture/DOMAIN_MODEL.md#35-assessments-in-progress);
+    [engineering-manager.md §7](../agents/engineering-manager.md#7-execution--implementation-protocol).
+    ADR-0015 was not edited.
+  - **Date:** 2026-12-06
+  - **Status before resolution:** OPEN. Did not block P4-T03: as an R3 task
+    with a lifecycle change, its approach needs Engineering Owner approval
+    before implementation anyway ([RISK_MATRIX.md R3](RISK_MATRIX.md#r3--high)).
 - **Evidence:** [GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)
   Level 3: "A *Proposed* ADR is not a final decision, except individual
   decisions it marks as already confirmed". ADR-0015 (Proposed) says
@@ -690,7 +723,16 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 
 - **Area:** Documentation
 - **Classification:** INCONSISTENT
-- **Status:** OPEN
+- **Status:** RESOLVED
+  - **Resolution:** with the Engineering Owner's authorization to edit the
+    entrypoints, line 27 of `CLAUDE.md` and `AGENTS.md` now says that the
+    agent roles are defined in `.engineering/agents/`, mapped to the
+    workflow stages in WORKFLOW §7, and that only the role required for the
+    current stage is loaded. Same text in both files; no new rule.
+  - **Evidence:** `CLAUDE.md` and `AGENTS.md` line 27; `diff CLAUDE.md
+    AGENTS.md` shows only the adapter note;
+    [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log).
+  - **Date:** 2026-12-06
 - **Evidence:** `CLAUDE.md` and `AGENTS.md`, line 27: "Agent roles:
   `.engineering/agents/` (not defined yet)." Agent System V1 created the
   six roles. The Agent System task was limited to `.engineering/**`, so
@@ -733,4 +775,5 @@ Original list (bootstrap audit), with the outcome of 2026-12-06:
 Still open after the consolidation: ENG-FIND-028 (Constitution §4 text).
 ENG-FIND-027 (version the entrypoints) was decided and resolved the same day.
 ENG-FIND-028 was resolved by the constitutional amendment of Agent System V1
-(same day). Open governance question added by that work: ENG-FIND-030.
+(same day). Open governance question added by that work: ENG-FIND-030,
+resolved by Engineering Owner decision the same day (Governance §2.3, §6.5).

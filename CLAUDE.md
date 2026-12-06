@@ -24,7 +24,7 @@ Then load only what the task needs (progressive context):
 7. the quality and security documents the scope needs: [QUALITY_GATES.md](.engineering/management/QUALITY_GATES.md), [SECURITY_BASELINE.md](.engineering/management/SECURITY_BASELINE.md), `docs/security/`.
 
 Management rules: [.engineering/management/](.engineering/management/GOVERNANCE.md): risk ([RISK_MATRIX.md](.engineering/management/RISK_MATRIX.md)), escalation ([ESCALATION_MATRIX.md](.engineering/management/ESCALATION_MATRIX.md)), [WORKFLOW.md](.engineering/management/WORKFLOW.md), [ENGINEERING_FINDINGS.md](.engineering/management/ENGINEERING_FINDINGS.md).
-Agent roles: `.engineering/agents/` (not defined yet).
+Agent roles are defined in `.engineering/agents/`, mapped to the workflow stages in [WORKFLOW.md §7](.engineering/management/WORKFLOW.md#7-roles-and-instances). Load only the role required for the current workflow stage.
 
 ## Authority
 
