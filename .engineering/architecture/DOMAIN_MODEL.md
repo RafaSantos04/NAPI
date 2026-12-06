@@ -158,9 +158,39 @@ Source: relation methods in `app/Models/*` and foreign keys in
   `docs/product/phases/p4-assessments.md`).
 - **Not yet enforced** (DOCUMENTED as T03+): transition order, scope freeze
   after start, permissions `assessments.*`, Policy, API, checklist.
-- **Rule for agents:** ADR-0015 is *Proposed* with six user-confirmed
-  decisions; implement only what it states, and escalate anything it does not
-  cover (Constitution ENG-007).
+- **Rule for agents:** ADR-0015 is *Proposed*. It is read as
+  [GOVERNANCE.md §2.3](../management/GOVERNANCE.md#23-reading-a-proposed-adr):
+  its confirmed decisions bind; the rest is PROPOSED (informative) or OPEN
+  (escalated when needed, Constitution ENG-007).
+- **P4-T03 boundary** (Engineering Owner decision of 2026-12-06,
+  [GOVERNANCE.md §13](../management/GOVERNANCE.md#13-decision-log)): T03
+  implements the structural transitions and invariants of its approved
+  scope without anticipating T06 (scope hash) or T07 (checklist). `start`
+  and `complete` do not become externally reachable while their mandatory
+  preconditions from T06 and T07 are not integrated; T04 does not expose
+  them before that ([GOVERNANCE.md §6.5](../management/GOVERNANCE.md#65-internal-preparation-for-a-future-dependency)).
+- **ADR-0015 items P4-T03 depends on** (binding status on 2026-12-06):
+
+  | ADR-0015 | Content | Binding status | Task |
+  |---|---|---|---|
+  | Status, item 5 | States `draft → in_progress → completed`, plus `cancelled`, changed only by Actions | CONFIRMED (Status, "Já decidido com o usuário", 2026-12-02) | T03 |
+  | Item 5 | `completed` and `cancelled` are final; no reopening | PROPOSED | T03 |
+  | Item 5 | `cancel` requires `cancellation_reason` | PROPOSED (the T02 CHECK implements it; code is evidence, not confirmation) | T03 |
+  | Items 5, 9 | `start` requires active ancestors and a responsible with an active membership; an archived ancestor freezes the assessment (409) | PROPOSED | T03 |
+  | Items 5, 12 | `start` only inside the authorized window | CONFIRMED (decision C) | T03 |
+  | Item 6 | `napi_guard_assessment_history()`: a final row does not change; outside `draft` the scope copy, window and start do not change; the state never returns to `draft` | PROPOSED | T03 |
+  | Item 7 | One Action per transition, `AssessmentLifecycleException` (409), `status` not in any payload, a `match` on the enum, no state-machine package | PROPOSED, except "only by Actions" (CONFIRMED) | T03 |
+  | Item 8 | Locks: Project, Application, specification and Environment `FOR SHARE`, the assessment `FOR UPDATE` | PROPOSED | T03 |
+  | Item 21 | Events `assessment_started`, `_completed`, `_cancelled` and their fields | PROPOSED; audit inside the transaction is ADR-0005 (*Accepted*) | T03 |
+  | Items 10, 11 | Scope copied at `start` and confirmed by SHA-256 | CONFIRMED (decision B) | T06 |
+  | Items 5, 13–17 | `start` creates the checklist; `complete` needs no pending item | Catalog only, no organization items: CONFIRMED (decision F); the rest PROPOSED | T07 |
+  | Item 18 | Who starts, completes and cancels | `assessments.*` and start/complete by owner and manager: CONFIRMED (Status, decision A); the cancel split PROPOSED | T04 |
+  | — | What the internal `start` of T03 writes before T06 exists, given that the T02 CHECK requires the scope copy in `in_progress` | OPEN | T03 |
+
+  Before T03 implements a PROPOSED row marked T03, the framing carries the
+  line of GOVERNANCE.md §2.3 ("Approved for P4-T03 by Engineering Owner on
+  <date>"); the OPEN row is answered in the same approach approval. The
+  boundary decision above does not confirm these rows.
 
 ### 3.6 Security Lab
 

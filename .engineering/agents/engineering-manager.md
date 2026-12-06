@@ -108,7 +108,7 @@ Then, for framing (wider than other roles, still on demand):
    [WORKFLOW.md](../management/WORKFLOW.md), [HANDOFF_PROTOCOL.md](../management/HANDOFF_PROTOCOL.md);
 2. the phase document and the ADRs the task names, telling accepted
    decisions and decisions marked as confirmed (Level 3) from the rest
-   ([GOVERNANCE.md §2](../management/GOVERNANCE.md#2-authority-hierarchy));
+   ([GOVERNANCE.md §2.3](../management/GOVERNANCE.md#23-reading-a-proposed-adr));
 3. the architecture maps of the areas the task touches;
 4. [ENGINEERING_FINDINGS.md](../management/ENGINEERING_FINDINGS.md) and
    `docs/findings/README.md` for open items in those areas.
@@ -127,9 +127,10 @@ the whole repository.
 5. **Identify escalation triggers:** decisions the task needs that no
    document of sufficient level gives. R4: pause before implementation. R3
    with a semantic change: the approach goes to the Engineering Owner before
-   implementation. Behavior that rests only on the unconfirmed text of a
-   *Proposed* ADR is listed as such in the framing, so the Owner sees it
-   (ENG-FIND-030).
+   implementation. Each item of a *Proposed* ADR the task needs is listed
+   with its binding status (CONFIRMED, PROPOSED, OPEN); a PROPOSED item
+   gets the framing line of [GOVERNANCE.md §2.3](../management/GOVERNANCE.md#23-reading-a-proposed-adr)
+   before the work that depends on it starts.
 6. **Route:** handoff to the implementer with state `READY`.
 7. **Track:** check each incoming handoff, route by verdict
    ([HANDOFF_PROTOCOL.md §4](../management/HANDOFF_PROTOCOL.md#4-routing)), keep the state current.

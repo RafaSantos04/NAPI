@@ -139,6 +139,8 @@ Dimensions, as applicable
 | Regression risk | What else calls this code, and is it covered? |
 | Overengineering | Abstraction without a second concrete case ([GOVERNANCE.md §5.2](../management/GOVERNANCE.md#52-generalization-and-abstraction-review)) |
 | Underengineering | Missing lock, transaction, invariant, test or audit the documents require |
+| Reachability | Can code prepared for a future dependency be reached through a route, view, job, command or other entrypoint ([GOVERNANCE.md §6.5](../management/GOVERNANCE.md#65-internal-preparation-for-a-future-dependency))? |
+| Authority of the decisions used | Does the change rest on PROPOSED text of a *Proposed* ADR without a task approval ([GOVERNANCE.md §2.3](../management/GOVERNANCE.md#23-reading-a-proposed-adr))? |
 | Documentation consistency | Was the affected documentation updated (ENG-011)? |
 | Evidence quality | Would the tests fail without the change? Did the gates run on the final state? |
 

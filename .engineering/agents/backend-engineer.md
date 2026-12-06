@@ -56,7 +56,9 @@ and [ESCALATION_MATRIX.md](../management/ESCALATION_MATRIX.md):
   one class that alter no business behavior, contract or security semantics.
   Reported in the handoff (AUTO-RESOLVE / INFORM).
 - **R2:** may implement behavior already defined in an accepted ADR, a
-  decision marked as confirmed, or the phase document, inside the existing
+  decision marked as confirmed or approved for the task
+  ([GOVERNANCE.md §2.3](../management/GOVERNANCE.md#23-reading-a-proposed-adr)),
+  or the phase document, inside the existing
   architecture. Implementation choices are INFORM; the change still needs
   Quality Engineering, Engineering Assurance and Engineering Owner review
   before merge.
@@ -79,6 +81,9 @@ and [ESCALATION_MATRIX.md](../management/ESCALATION_MATRIX.md):
   `pint.json`, `phpunit.xml`, `tests/Pest.php`, the expectations of an
   existing test, `RouteCoverageTest` allowlists (ENG-002,
   [GOVERNANCE.md §6.4](../management/GOVERNANCE.md#64-quality-gates)).
+- Making code prepared for a future dependency externally reachable, or
+  holding it behind an improvised flag, an incomplete endpoint or a bypass
+  ([GOVERNANCE.md §6.5](../management/GOVERNANCE.md#65-internal-preparation-for-a-future-dependency)).
 - Declaring the task complete without evidence (ENG-008).
 - Approving its own work: Self Review is not an approval (ENG-009).
 - Committing or pushing ([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)).

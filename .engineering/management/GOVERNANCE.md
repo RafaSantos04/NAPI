@@ -2,7 +2,9 @@
 
 > Version 1, 2026-12-06. Consolidates the bootstrap baseline of the same date
 > and records the Engineering Owner's decisions of that day (§13). Updated
-> the same day for the Constitution amendment of §4 and Agent System V1.
+> the same day for the Constitution amendment of §4 and Agent System V1, and
+> for the Owner decisions on *Proposed* ADRs, partial implementation and
+> P4-T03 (§2.3, §6.5, §13; ENG-FIND-030, ENG-FIND-031).
 > Authority: Level 7 (§2), subordinate to the
 > [Constitution](../constitution/ENGINEERING_CONSTITUTION.md). The decisions
 > in §13 are explicit human decisions (Level 1); this file is only where they
@@ -56,7 +58,7 @@ resolved with this order, stop that part of the work and escalate
 |---|---|---|---|
 | 1 | **Explicit human decision** | decision of the Engineering Owner (§4); recorded in ADRs ("Decisões do usuário", "Decisões confirmadas"), phase reports and §13 | Overrides any agent instruction, workflow or task. Constitution changes still follow Constitution §5. Silence is never a decision (ENG-012) |
 | 2 | **Engineering Constitution** | [`.engineering/constitution/ENGINEERING_CONSTITUTION.md`](../constitution/ENGINEERING_CONSTITUTION.md) | Universal, non-negotiable. No agent, task or tool overrides it |
-| 3 | **Accepted architecture decisions** | `docs/architecture/decisions/ADR-*.md` with status *Accepted* | A *Proposed* ADR is not a final decision, except individual decisions it marks as already confirmed by the owner (e.g. ADR-0015's six confirmed decisions). *Superseded* ADRs are history |
+| 3 | **Accepted architecture decisions** | `docs/architecture/decisions/ADR-*.md` with status *Accepted* | A *Proposed* ADR is not a final decision, except individual decisions it marks as already confirmed by the owner (e.g. ADR-0015's six confirmed decisions); how the rest is read: §2.3. *Superseded* ADRs are history |
 | 4 | **Security policies** | `docs/security/*`, [SECURITY_BASELINE.md](SECURITY_BASELINE.md) | The baseline summarizes and maps real controls; the more specific document in `docs/security/` keeps precedence for detail |
 | 5 | **Product / domain documentation** | `docs/**` not covered above | Requirements, expected behavior, product context, documented decisions |
 | 6 | **Engineering architecture maps** | [`.engineering/architecture/*`](../architecture/ARCHITECTURE.md) | Map ADRs + docs + code + tests so agents can read the system. They do not replace ADRs: if a map contradicts an accepted ADR, the ADR wins and the divergence is recorded as a finding |
@@ -88,6 +90,54 @@ decides. Known overrides:
 | Create documentation files only on request | Every task updates the documentation it affects (ENG-011, §9) | Constitution |
 | Default to API versioning | `/api/v1` only; no versioning policy yet | ENG-FIND-018 |
 | Laravel Cloud deployment | NAPI deploys a Docker image behind Portainer | `docs/deployment-portainer.md`, ENG-FIND-023 |
+
+### 2.3 Reading a *Proposed* ADR
+
+Decision of the Engineering Owner, 2026-12-06 (ENG-FIND-030): **a
+*Proposed* ADR does not carry full architectural authority.** This explains
+how Level 3 reads a *Proposed* ADR; the hierarchy itself does not change.
+
+```text
+Accepted ADR
+→ binding as a whole
+
+Proposed ADR
+├── explicitly confirmed decisions
+│   → binding
+│
+├── proposed / unconfirmed text
+│   → informative only
+│
+└── open decisions
+    → escalation required if needed by implementation
+```
+
+| Part of a *Proposed* ADR | What it is | How it is used |
+|---|---|---|
+| **CONFIRMED** | A decision explicitly marked as confirmed or approved by the Engineering Owner: the ADR's "Decisões confirmadas" or "Decisões do usuário", a list the ADR gives as already decided with the Owner, an entry in §13, or a task-scoped approval (below) | Binding. Agents may implement it as authority |
+| **PROPOSED** | Text describing a candidate solution, a rule still under evaluation or an unconfirmed design | Informative only. On its own it never authorizes a behavior change; it guides the framing and the proposal to the Owner |
+| **OPEN** | A question the ADR leaves undecided or does not address | When an implementation depends on it, the work escalates to the Engineering Owner (ENG-007, [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md#approval-required)) |
+
+- A PROPOSED item binds a task only after an explicit Engineering Owner
+  approval for that task. The Engineering Manager writes each such item in
+  the framing:
+
+  ```text
+  Decision:        ADR-NNNN item X
+  ADR status:      Proposed
+  Binding status:  Approved for <task> by Engineering Owner on <date>
+  ```
+
+  Without that line the item stays PROPOSED and the work that depends on it
+  is paused (APPROVAL REQUIRED). At R3, the approach approval before
+  implementation ([RISK_MATRIX.md R3](RISK_MATRIX.md#r3--high)) is where it
+  is normally given.
+- An approval for one task does not make the ADR *Accepted* and does not
+  bind other tasks. Only the Engineering Owner accepts an ADR (§4).
+- Code that already implements PROPOSED text is evidence (§3); it does not
+  confirm the text.
+- ADR-0015 and P4-T03:
+  [DOMAIN_MODEL.md §3.5](../architecture/DOMAIN_MODEL.md#35-assessments-in-progress).
 
 ## 3. Code and tests are evidence, not authority
 
@@ -215,6 +265,28 @@ a task.
 Changing, disabling or weakening a gate is APPROVAL REQUIRED (ENG-002). This
 includes `phpstan.neon`, `pint.json`, `phpunit.xml`, `tests/Pest.php`, the
 expectations of an existing test, and `RouteCoverageTest` allowlists.
+
+### 6.5 Internal preparation for a future dependency
+
+Decision of 2026-12-06 (ENG-FIND-030): **internal code partially prepared
+for a future dependency may exist only when it is not externally reachable
+and does not violate the invariants already approved.**
+
+This does not authorize:
+
+- improvised feature flags;
+- incomplete endpoints;
+- bypasses;
+- temporary public behavior;
+- invented business rules (ENG-007).
+
+If the partial implementation can be reached through the API, the admin UI,
+a job, an Artisan command or any other entrypoint, it must respect every
+invariant the public behavior requires. Whether the code is reachable is a
+claim of the handoff, backed by evidence and reviewed like any other.
+
+First application: P4-T03 (§13,
+[DOMAIN_MODEL.md §3.5](../architecture/DOMAIN_MODEL.md#35-assessments-in-progress)).
 
 ## 7. Independent assurance
 
@@ -373,10 +445,13 @@ Explicit Engineering Owner decisions (Level 1) recorded in this file.
 | 2026-12-06 | Constitution §4 amended to the same ten levels as §2 (constitutional amendment, Constitution §5) | §2.1; ENG-FIND-028 |
 | 2026-12-06 | Agent Team V1: Engineering Manager, Backend Engineer, Quality Engineer, Engineering Assurance, Security Assurance, Platform / Release Engineer. Frontend, data, DevOps and product roles are intentionally not created until a concrete need exists (§5) | §2 Level 8; `.engineering/agents/` |
 | 2026-12-06 | Handoff Protocol: one handoff format for every role; only the four verdicts of §7.3 | [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md) |
+| 2026-12-06 | A *Proposed* ADR does not carry full architectural authority: explicitly confirmed decisions bind, proposed text is informative, open decisions are escalated when an implementation needs them. The hierarchy is unchanged | §2.3; ENG-FIND-030 |
+| 2026-12-06 | Internal code prepared for a future dependency may exist only when it is not externally reachable and violates no approved invariant; no improvised flags, incomplete endpoints, bypasses, temporary public behavior or invented rules | §6.5; ENG-FIND-030 |
+| 2026-12-06 | P4-T03 may implement the structural transitions and invariants of its approved scope without anticipating P4-T06 (scope hash) and P4-T07 (checklist). `start` and `complete` must not become externally reachable while their mandatory preconditions that depend on P4-T06 and P4-T07 are not integrated, so P4-T04 does not expose them before that. ADR-0015 stays *Proposed*; this decision does not confirm its other items | [DOMAIN_MODEL.md §3.5](../architecture/DOMAIN_MODEL.md#35-assessments-in-progress); ENG-FIND-030 |
+| 2026-12-06 | `CLAUDE.md` and `AGENTS.md` say that the agent roles are defined in `.engineering/agents/` | §1; ENG-FIND-031 |
 
 ## 14. Open governance questions
 
 Tracked in [ENGINEERING_FINDINGS.md](ENGINEERING_FINDINGS.md) with
 "Requires Human Decision: YES". Most relevant to agent autonomy:
-ENG-FIND-001 (no CI), ENG-FIND-002 (migrations at container start),
-ENG-FIND-030 (authority of the unconfirmed text of a *Proposed* ADR).
+ENG-FIND-001 (no CI) and ENG-FIND-002 (migrations at container start).
