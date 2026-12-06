@@ -15,6 +15,10 @@
 > **Status** (OPEN or RESOLVED). A resolved finding keeps its original text
 > and adds Resolution, Evidence and Date; nothing is deleted. ENG-FIND-027 to
 > 029 were added. Report: [2026-12-06-governance-consolidation.md](../reports/2026-12-06-governance-consolidation.md).
+>
+> **Update 2026-12-06 (Agent System V1):** ENG-FIND-028 resolved by an
+> approved constitutional amendment; ENG-FIND-030 and 031 were added. Report:
+> [2026-12-06-agent-system-v1.md](../reports/2026-12-06-agent-system-v1.md).
 
 ## Summary
 
@@ -47,8 +51,10 @@
 | [ENG-FIND-025](#eng-find-025) | No observability beyond stderr logs and `/up` | Operations | TECH-DEBT | YES | OPEN |
 | [ENG-FIND-026](#eng-find-026) | Accepted ADRs are amended in place, against the ADR README | Governance | INCONSISTENT | YES | RESOLVED 2026-12-06 |
 | [ENG-FIND-027](#eng-find-027) | Entrypoints `CLAUDE.md` and `AGENTS.md` are git-ignored | Governance | TECH-DEBT | YES | RESOLVED 2026-12-06 |
-| [ENG-FIND-028](#eng-find-028) | Constitution §4 lists nine authority levels; Governance uses ten | Governance | INCONSISTENT (text only) | YES | OPEN |
+| [ENG-FIND-028](#eng-find-028) | Constitution §4 lists nine authority levels; Governance uses ten | Governance | INCONSISTENT (text only) | YES | RESOLVED 2026-12-06 |
 | [ENG-FIND-029](#eng-find-029) | Statements in `docs/` to align with the Governance | Documentation | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-030](#eng-find-030) | Authority of the unconfirmed text of a *Proposed* ADR is not written | Governance | INCONSISTENT | YES | OPEN |
+| [ENG-FIND-031](#eng-find-031) | Entrypoints still say agent roles are "not defined yet" | Documentation | INCONSISTENT | NO | OPEN |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -600,7 +606,19 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 
 - **Area:** Governance
 - **Classification:** INCONSISTENT (text only; no conflicting outcome)
-- **Status:** OPEN
+- **Status:** RESOLVED
+  - **Resolution:** Constitutional amendment explicitly approved by the
+    Engineering Owner (Constitution §5): §4 now lists ten levels, with
+    "Engineering architecture maps" as level 6 between project/domain
+    documentation and management workflow rules. The wording and order of
+    the other levels are unchanged; §4 adds that maps never outrank the
+    levels above them and points to Governance §2 for the documents of each
+    level; §5 records the amendment. No other rule of the Constitution
+    changed.
+  - **Evidence:** [Constitution §4, §5](../constitution/ENGINEERING_CONSTITUTION.md#4-conflict-resolution);
+    [GOVERNANCE.md §2.1, §13](GOVERNANCE.md#21-relation-to-constitution-4);
+    `git diff` of the Constitution touches only §4 and §5.
+  - **Date:** 2026-12-06
 - **Evidence:** Constitution §4 (nine levels; "Project/domain documentation"
   at 5); [GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy) splits that
   level into product/domain documentation (5) and engineering architecture
@@ -638,6 +656,55 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   consolidation.
 - **Requires Human Decision:** NO.
 
+<a id="eng-find-030"></a>
+## ENG-FIND-030 — Authority of the unconfirmed text of a *Proposed* ADR is not written
+
+- **Area:** Governance
+- **Classification:** INCONSISTENT
+- **Status:** OPEN. Does not block P4-T03: as an R3 task with a lifecycle
+  change, its approach needs Engineering Owner approval before
+  implementation anyway ([RISK_MATRIX.md R3](RISK_MATRIX.md#r3--high)).
+- **Evidence:** [GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)
+  Level 3: "A *Proposed* ADR is not a final decision, except individual
+  decisions it marks as already confirmed". ADR-0015 (Proposed) says
+  "A implementação segue este texto a partir do T02", and its six confirmed
+  decisions do not cover items such as the trigger rules (item 6), the lock
+  order (item 8) or the audit events (item 21).
+  [DOMAIN_MODEL.md §3.5](../architecture/DOMAIN_MODEL.md#35-assessments-in-progress)
+  tells agents to "implement only what it states". Found by the P4-T03
+  simulation in the Agent System V1 report.
+- **Impact:** a role cannot tell whether unconfirmed ADR text is a decision
+  (Level 3), product documentation (Level 5) or only a proposal. Two
+  agents could implement or escalate the same item differently.
+- **Recommendation:** the Engineering Owner states how the unconfirmed text
+  of a *Proposed* ADR ranks while its phase is being implemented (for
+  example: binding for the phase once the Owner approved the ADR for
+  implementation, with deviations escalated), and Governance §2 records it.
+  Until then the Engineering Manager lists such behavior in the framing of
+  each task ([engineering-manager.md §7](../agents/engineering-manager.md#7-execution--implementation-protocol)).
+  Related: ENG-FIND-029 (the ADR README).
+- **Requires Human Decision:** YES (authority hierarchy).
+
+<a id="eng-find-031"></a>
+## ENG-FIND-031 — Entrypoints still say agent roles are "not defined yet"
+
+- **Area:** Documentation
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** `CLAUDE.md` and `AGENTS.md`, line 27: "Agent roles:
+  `.engineering/agents/` (not defined yet)." Agent System V1 created the
+  six roles. The Agent System task was limited to `.engineering/**`, so
+  the entrypoints were not edited.
+- **Impact:** low. The entrypoints say that the linked documents win, and
+  Governance §2 lists the roles; an agent reading only the entrypoint may
+  not load its role file.
+- **Recommendation:** an R0 edit of the same line in both files, keeping
+  their parity: link the role files (or
+  [WORKFLOW.md §7](WORKFLOW.md#7-roles-and-instances)) instead of "not
+  defined yet".
+- **Requires Human Decision:** NO (needs authorization to edit outside
+  `.engineering/`).
+
 ---
 
 ## ADR candidates
@@ -665,3 +732,5 @@ Original list (bootstrap audit), with the outcome of 2026-12-06:
 
 Still open after the consolidation: ENG-FIND-028 (Constitution §4 text).
 ENG-FIND-027 (version the entrypoints) was decided and resolved the same day.
+ENG-FIND-028 was resolved by the constitutional amendment of Agent System V1
+(same day). Open governance question added by that work: ENG-FIND-030.
