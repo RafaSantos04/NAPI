@@ -1,0 +1,667 @@
+# NAPI — Engineering Findings (bootstrap audit)
+
+> Audit of 2026-12-06 against commit `a71995c` (`main`), working tree with
+> one uncommitted change (`.gitignore`). Read, analyze, document: no product
+> code, migration, test or dependency was changed.
+> This register is separate from the project's existing `docs/findings/README.md`
+> (FIND-001…043), which stays authoritative for its own items. Where an
+> existing FIND already covers a problem, it is referenced, not duplicated.
+> Classification labels: CONFIRMED, DOCUMENTED, CONVENTION, INCONSISTENT,
+> TECH-DEBT, UNKNOWN (see [ARCHITECTURE.md](../architecture/ARCHITECTURE.md#evidence-labels)),
+> plus the tag **ADR CANDIDATE** for an important decision without an ADR.
+> Recommendations are proposals for human review, not policy.
+>
+> **Update 2026-12-06 (governance consolidation):** every finding now has a
+> **Status** (OPEN or RESOLVED). A resolved finding keeps its original text
+> and adds Resolution, Evidence and Date; nothing is deleted. ENG-FIND-027 to
+> 029 were added. Report: [2026-12-06-governance-consolidation.md](../reports/2026-12-06-governance-consolidation.md).
+
+## Summary
+
+| ID | Title | Area | Classification | Human decision | Status |
+|---|---|---|---|---|---|
+| [ENG-FIND-001](#eng-find-001) | No CI: every quality gate is manual | Quality | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-002](#eng-find-002) | Container start runs `migrate --force` and `db:seed --force` with no gate or backup step | Operations / Database | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-003](#eng-find-003) | No written rule that merged migrations are immutable | Database | CONVENTION · ADR CANDIDATE | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-004](#eng-find-004) | Organization roles grant by exclusion lists (default-allow for new keys) | Authorization | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-005](#eng-find-005) | Login token is created in the controller, outside `IssueAccessToken` | Authentication | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-006](#eng-find-006) | Two pagination contracts (`GET /tokens` differs) | API | INCONSISTENT | YES | OPEN |
+| [ENG-FIND-007](#eng-find-007) | Non-uniform envelopes and IAM read denials (FIND-020 remainder) | API / Authorization | INCONSISTENT | YES | OPEN |
+| [ENG-FIND-008](#eng-find-008) | Policies registered two ways (explicit vs auto-discovery) | Authorization | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-009](#eng-find-009) | `OrganizationMembership` keeps tenant and user in `#[Fillable]` | Tenancy | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-010](#eng-find-010) | Parts of `docs/` are stale against the code | Documentation | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-011](#eng-find-011) | Cross-cutting `AuditContext` lives in IAM; exception placement varies | Structure | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-012](#eng-find-012) | Tenant rule for jobs is decided but untestable; no async infrastructure | Async / Tenancy | UNKNOWN | NO | OPEN |
+| [ENG-FIND-013](#eng-find-013) | `.engineering/` (and `CLAUDE.md`) are git-ignored, so the Engineering System is unversioned | Governance | TECH-DEBT | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-014](#eng-find-014) | JUDGE review is practiced but undefined; independence unknown | Governance | UNKNOWN · ADR CANDIDATE | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-015](#eng-find-015) | Test coverage is not measured | Testing | UNKNOWN | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-016](#eng-find-016) | Former demo password remains in history and docs; one rotation unconfirmed | Security / Secrets | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-017](#eng-find-017) | 404 bodies distinguish "no permission" from "no such resource" | Security / API | CONFIRMED · TECH-DEBT | YES | OPEN |
+| [ENG-FIND-018](#eng-find-018) | No API versioning and deprecation policy | API | ADR CANDIDATE | YES | OPEN |
+| [ENG-FIND-019](#eng-find-019) | Vite/Tailwind declared but unused | Frontend / Tooling | INCONSISTENT | YES | OPEN |
+| [ENG-FIND-020](#eng-find-020) | Document precedence and working agreements are not written in one place | Governance | INCONSISTENT | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-021](#eng-find-021) | Pre-existing open findings carried into the Engineering System | Security | DOCUMENTED | YES | OPEN |
+| [ENG-FIND-022](#eng-find-022) | Testing strategy is a de-facto architecture decision without ADR | Testing | CONVENTION · ADR CANDIDATE | YES | OPEN |
+| [ENG-FIND-023](#eng-find-023) | Production topology and operations have no ADR | Operations | ADR CANDIDATE | YES | OPEN |
+| [ENG-FIND-024](#eng-find-024) | Engineering Gate and generalization rule live only in `CLAUDE.md` and a doc page | Governance | DOCUMENTED · ADR CANDIDATE | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-025](#eng-find-025) | No observability beyond stderr logs and `/up` | Operations | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-026](#eng-find-026) | Accepted ADRs are amended in place, against the ADR README | Governance | INCONSISTENT | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-027](#eng-find-027) | Entrypoints `CLAUDE.md` and `AGENTS.md` are git-ignored | Governance | TECH-DEBT | YES | RESOLVED 2026-12-06 |
+| [ENG-FIND-028](#eng-find-028) | Constitution §4 lists nine authority levels; Governance uses ten | Governance | INCONSISTENT (text only) | YES | OPEN |
+| [ENG-FIND-029](#eng-find-029) | Statements in `docs/` to align with the Governance | Documentation | INCONSISTENT | NO | OPEN |
+
+No Critical issue was found. No secret value was found in tracked files or
+history; the one historical credential is a former demo password (ENG-FIND-016).
+
+---
+
+<a id="eng-find-001"></a>
+## ENG-FIND-001 — No CI: every quality gate is manual
+
+- **Area:** Quality
+- **Classification:** TECH-DEBT
+- **Status:** OPEN. CI was not created in the 2026-12-06 consolidation; the gates stay REQUIRED, not ENFORCED. Blocks autonomous development.
+- **Evidence:** no `.github/`, no other CI configuration; `.git/hooks`
+  contains only samples; `composer.json` scripts `test`, `lint`, `analyse`
+  exist; `CLAUDE.md` requires them; remote is GitHub (`origin`).
+- **Impact:** ENG-002 and ENG-008 depend on discipline. Agents working in
+  parallel cannot be gated independently of themselves (ENG-009), and a
+  commit can reach `main` and the production image without any gate.
+- **Recommendation:** a CI workflow running `composer lint`, `composer analyse`,
+  `composer test` against a PostgreSQL service, plus `composer audit`, as a
+  required check on `main`. Proportional first step; no new runtime
+  infrastructure.
+- **Requires Human Decision:** YES (new infrastructure dependency, ENG-006;
+  branch protection is an owner setting).
+
+<a id="eng-find-002"></a>
+## ENG-FIND-002 — Container start runs `migrate --force` and `db:seed --force` with no gate or backup step
+
+- **Area:** Operations / Database
+- **Classification:** TECH-DEBT
+- **Status:** OPEN. Engineering Owner direction (2026-12-06): production migrations should move to an explicit, controlled release step instead of container start; `db:seed --force` in production is to be re-evaluated by the future Platform / Release Engineering function. Docker and Compose unchanged.
+- **Evidence:** `docker/entrypoint.sh` runs `php artisan migrate --force`,
+  `db:seed --force`, `napi:bootstrap-admin`, `optimize` on every start.
+  `docs/deployment-portainer.md` asks for a backup and staging validation
+  before upgrades, by hand. `DB::prohibitDestructiveCommands()` blocks
+  `migrate:fresh`/`db:wipe` but not a destructive migration.
+- **Impact:** any merged migration, including one that drops data, is applied
+  to production at the next restart without the ENG-004 approval or a
+  restore point. Combined with ENG-FIND-001 and ENG-FIND-003, an agent's
+  migration could reach production unreviewed.
+- **Recommendation:** decide whether production migrations stay automatic.
+  Options: keep auto-migrate but require a backup and the gates before
+  building the image; or run migrations as an explicit deploy step.
+- **Requires Human Decision:** YES (ENG-004, deployment process).
+
+<a id="eng-find-003"></a>
+## ENG-FIND-003 — No written rule that merged migrations are immutable
+
+- **Area:** Database
+- **Classification:** CONVENTION · ADR CANDIDATE
+- **Status:** RESOLVED
+  - **Resolution:** Engineering Owner decision: migrations already merged or shared are immutable. A migration still in local work may be adjusted; after integration, schema changes go through a new additive migration; exceptions need explicit approval; a destructive migration is R4. Formalized as a governance rule recording a Level 1 decision instead of a new ADR.
+  - **Evidence:** [GOVERNANCE.md §6.1, §13](GOVERNANCE.md#61-migrations); [DATABASE.md §10](../architecture/DATABASE.md#10-migrations); [RISK_MATRIX.md](RISK_MATRIX.md) R3/R4.
+  - **Date:** 2026-12-06
+- **Evidence:** `git log` per migration: only three files have more than one
+  commit, all edited on or before 2026-09-28 (`menus` edited in place,
+  ADR-0008 "porque ainda não há produção"). Since then every change is a new
+  migration. A production deploy exists since 2026-11-13 (`03c0a5d`). No
+  document states the rule.
+- **Impact:** an agent could "fix" an old migration, which never runs on an
+  existing database and silently diverges schemas.
+- **Recommendation:** record the rule (merged migrations are append-only;
+  `down()` required; destructive steps need ENG-004 approval) in an ADR or in
+  `docs/database`.
+- **Requires Human Decision:** YES (formalizing a rule).
+
+<a id="eng-find-004"></a>
+## ENG-FIND-004 — Organization roles grant by exclusion lists (default-allow for new keys)
+
+- **Area:** Authorization
+- **Classification:** TECH-DEBT
+- **Status:** OPEN
+- **Evidence:** `OrganizationRole::grants()`: `Manager` and `Member` receive
+  every `OrganizationPermission` except listed ones. Compensating control:
+  `tests/Unit/Domain/Tenancy/Enums/OrganizationRoleTest.php` asserts an
+  explicit expectation per key and that the catalog equals a hand-written
+  list ("A new permission must be placed in the matrix above, not inherit a
+  grant silently").
+- **Impact:** the code shape is fail-open on extension (tension with ENG-003).
+  ADR-0015 plans `assessments.start`/`complete` **not** granted to members;
+  forgetting the exclusion would grant them, and only the test would catch it,
+  provided the test is updated honestly.
+- **Recommendation:** consider allow-lists per role when P4-T04 adds
+  `assessments.*`, or keep the current shape and treat the completeness test
+  as a protected gate (changes reviewed).
+- **Requires Human Decision:** YES (authorization structure).
+
+<a id="eng-find-005"></a>
+## ENG-FIND-005 — Login token is created in the controller, outside `IssueAccessToken`
+
+- **Area:** Authentication
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** `AuthController::login` calls `$user->createToken('api-token', ABILITIES)`
+  inside its own `DB::transaction` with `UserLoggedIn`; `IssueAccessToken`
+  (used by `POST /tokens` and `/admin/tokens`) adds the expiry ceilings and
+  `TokenCreated`. `AuthController::logout` also writes directly
+  (`tokens()->delete()`).
+- **Impact:** two issuing paths with different audit events and expiry
+  handling (login tokens have no `expires_at`). A future rule on token
+  issuance (e.g. MFA, per-user cap from FIND-032) must be added twice.
+- **Recommendation:** when token issuance changes next, route login through
+  the same Action or document why login is different.
+- **Requires Human Decision:** NO (refactor within the current strategy;
+  audit-event semantics should be noted in the change).
+
+<a id="eng-find-006"></a>
+## ENG-FIND-006 — Two pagination contracts (`GET /tokens` differs)
+
+- **Area:** API
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** 11 controllers return `{"data", "meta": {"total", "per_page", "current_page"}}`
+  built by hand; `TokenController::index` returns
+  `PersonalAccessTokenResource::collection($paginator)`, i.e. Laravel's
+  `{"data", "links", "meta"}` with the framework's fields.
+  `docs/api/v1.md` documents only the first shape.
+- **Impact:** clients and the future Vue client (P13) need two parsers;
+  agents copying either style spread the divergence.
+- **Recommendation:** pick one listing contract before the P12 contract
+  freeze; until then, new listings follow the majority shape.
+- **Requires Human Decision:** YES (public contract change).
+
+<a id="eng-find-007"></a>
+## ENG-FIND-007 — Non-uniform envelopes and IAM read denials (FIND-020 remainder)
+
+- **Area:** API / Authorization
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** `POST /auth/login` → `{user, token}`; `POST /tokens` →
+  `{token, expires_at, message}`; archive/restore → `{message, data}`;
+  IAM `index`/`show` deny with a manual `can()` → 404 while tenant `show`
+  uses `$this->authorize()` → 403. FIND-020 lists the manual denial as still
+  open.
+- **Impact:** the contract is not predictable from one rule; status codes for
+  read denials depend on the area.
+- **Recommendation:** handle with ENG-FIND-006 in one contract decision.
+- **Requires Human Decision:** YES (public contract).
+
+<a id="eng-find-008"></a>
+## ENG-FIND-008 — Policies registered two ways
+
+- **Area:** Authorization
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** `AppServiceProvider::boot` registers 11 Policies with
+  `Gate::policy()`; `ApiSpecificationPolicy` is not registered and works by
+  Laravel's auto-discovery (its tests pass). No `AssessmentPolicy` yet.
+- **Impact:** low; a reader of the provider gets an incomplete list, and an
+  agent may not know which style to follow for `AssessmentPolicy`.
+- **Recommendation:** choose one style (explicit list or discovery) and
+  apply it in the next phase that adds a Policy.
+- **Requires Human Decision:** NO.
+
+<a id="eng-find-009"></a>
+## ENG-FIND-009 — `OrganizationMembership` keeps tenant and user in `#[Fillable]`
+
+- **Area:** Tenancy
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** `#[Fillable(['organization_id', 'user_id', 'role', 'status'])]`
+  on `OrganizationMembership`, while Project, Application, Environment,
+  ApiSpecification and Assessment keep tenant and parent out, as documented in
+  `docs/architecture/project-structure.md` ("tenant e pai fora de `#[Fillable]`").
+  Mitigations: trigger freezes both columns on UPDATE; `AddOrganizationMember`
+  and `CreateOrganization` build attributes explicitly; DTOs carry no tenant.
+- **Impact:** low today; a future code path that mass-assigns request data
+  into a membership could choose the tenant on INSERT.
+- **Recommendation:** align with the P2+ convention when memberships are next
+  touched.
+- **Requires Human Decision:** NO.
+
+<a id="eng-find-010"></a>
+## ENG-FIND-010 — Parts of `docs/` are stale against the code
+
+- **Area:** Documentation
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:**
+  - `docs/architecture/overview.md` (layers table) and
+    `docs/architecture/request-lifecycle.md` ("Fluxos mais curtos") say simple
+    CRUD writes models in controllers, profile/menu CRUD without events. Code:
+    every write goes through an Action with an audited event.
+  - `docs/architecture/project-structure.md` says the `OrganizationPermission`
+    catalog has 19 keys; it has 25.
+  - `docs/api/v1.md` header says 34 routes; `routes/api.php` has 62.
+  - `docs/testing/README.md` inventory is titled "628 testes, P2"; the suite
+    has 973.
+  - `docs/findings/README.md` headline count says 2 OPEN while FIND-020's
+    remainder is OPEN and FIND-012/015/032 have deferred parts.
+- **Impact:** ENG-011 makes these documents part of the system; agents
+  reading them would copy patterns the code abandoned.
+- **Recommendation:** refresh these sections in the next documentation pass.
+- **Requires Human Decision:** NO.
+
+<a id="eng-find-011"></a>
+## ENG-FIND-011 — Cross-cutting `AuditContext` lives in IAM; exception placement varies
+
+- **Area:** Structure
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** `App\Domain\IAM\AuditContext` is imported by Tenancy,
+  Projects, ApiInventory and Security; it exposes
+  `fromRequest(Illuminate\Http\Request)`. `VerifyLoginCredentials` takes a
+  `Request`. `LastActiveOrganizationOwnerException` is in `app/Exceptions`
+  while every other domain exception is in `app/Domain/*/Exceptions`. DTOs
+  are in a flat `app/DTOs`, Events in a flat `app/Events`.
+- **Impact:** every domain depends on IAM (IAM ↔ Tenancy two-way dependency);
+  the "no HTTP in the domain" rule has two documented-by-code exceptions.
+- **Recommendation:** none urgent. Record in the next Abstraction Review;
+  move only with a concrete need (Engineering Gate).
+- **Requires Human Decision:** NO.
+
+<a id="eng-find-012"></a>
+## ENG-FIND-012 — Tenant rule for jobs is decided but untestable; no async infrastructure
+
+- **Area:** Async / Tenancy
+- **Classification:** UNKNOWN
+- **Status:** OPEN
+- **Evidence:** no jobs, no worker, production `QUEUE_CONNECTION=sync`
+  ([ASYNC_PROCESSING.md](../architecture/ASYNC_PROCESSING.md)); ADR-0011
+  item 17 defines the rule; `OrganizationContext` is `scoped()`.
+- **Impact:** the first job (likely P10) will exercise an untested rule.
+- **Recommendation:** the first job ships with a test that runs it without
+  HTTP context and proves tenant isolation; queue driver and worker isolation
+  belong to the P10 ADR already listed in the roadmap.
+- **Requires Human Decision:** NO (rule exists; infrastructure choice will
+  be a P10 decision).
+
+<a id="eng-find-013"></a>
+## ENG-FIND-013 — `.engineering/` (and `CLAUDE.md`) are git-ignored, so the Engineering System is unversioned
+
+- **Area:** Governance
+- **Classification:** TECH-DEBT
+- **Status:** RESOLVED
+  - **Resolution:** Engineering Owner decision: `.engineering/` is versioned and stays at the repository root. The `.engineering/` rule added by commit `9217d85` is removed from `.gitignore` (working tree); no other rule changed. It enters history when the Engineering Owner commits it. The part about `CLAUDE.md` and `AGENTS.md` continues as ENG-FIND-027.
+  - **Evidence:** `git check-ignore .engineering/constitution/ENGINEERING_CONSTITUTION.md` returns nothing (exit 1); `git status` lists `.engineering/` as untracked; [GOVERNANCE.md §1](GOVERNANCE.md#1-one-engineering-system-several-agent-adapters).
+  - **Date:** 2026-12-06
+- **Evidence:** uncommitted working-tree change to `.gitignore` adds
+  `.engineering/` under "Engenharia / IA"; `git check-ignore` confirms the
+  Constitution is ignored; `git ls-files .engineering` is empty.
+  `CLAUDE.md`, `AGENTS.md`, `.ai/`, `boost.json` are also ignored.
+  `.dockerignore` already excludes `docs`.
+- **Impact:** the Constitution says repository documentation is part of the
+  system (ENG-011) and that changes to it need recorded human approval
+  (§5). Unversioned, the Constitution and these documents have no history,
+  are absent from other clones and from any future CI or cloud agent, and can
+  change silently. `CLAUDE.md` project rules (Engineering Gate, Security Lab
+  rules) are versioned only where `docs/` repeats them.
+- **Recommendation:** decide whether `.engineering/` is versioned. If it must
+  stay private, decide where agents will read it from and how amendments are
+  recorded.
+- **Requires Human Decision:** YES (blocks agent creation).
+
+<a id="eng-find-014"></a>
+## ENG-FIND-014 — JUDGE review is practiced but undefined; independence unknown
+
+- **Area:** Governance
+- **Classification:** UNKNOWN · ADR CANDIDATE
+- **Status:** RESOLVED
+  - **Resolution:** JUDGE (legacy name) evolves into Engineering Assurance: an independent, adversarial review that tries to refute the solution, with a defined scope and verdicts (PASS, PASS WITH NOTES, CHANGES REQUESTED, BLOCKED — DECISION REQUIRED). Self-review never satisfies it. Security Assurance is defined as a separate gate. Required levels come from the Risk Matrix. The agents are not created yet. Formalized in Governance by Owner decision instead of an ADR; historical documents keep the name JUDGE.
+  - **Evidence:** [GOVERNANCE.md §7](GOVERNANCE.md#7-independent-assurance); [RISK_MATRIX.md §3](RISK_MATRIX.md#3-summary); [WORKFLOW.md §2](WORKFLOW.md#2-stages); [QUALITY_GATES.md §1](QUALITY_GATES.md#1-gate-inventory).
+  - **Date:** 2026-12-06
+- **Evidence:** JUDGE sections in `docs/product/phases/p2-…`, `p2-5-…`,
+  `p3-…`; ADR statuses depend on it ("Accepted (JUDGE do P3-T06)"); ADR-0015
+  waits for "o JUDGE do T08". No document defines who runs it, its inputs or
+  its exit criteria.
+- **Impact:** it is the natural home of ENG-009 independent review, but its
+  independence from the implementer cannot be verified.
+- **Recommendation:** define JUDGE (reviewer independence, refutation list,
+  required evidence, verdicts) before assigning it to an agent role.
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-015"></a>
+## ENG-FIND-015 — Test coverage is not measured
+
+- **Area:** Testing
+- **Classification:** UNKNOWN
+- **Status:** RESOLVED
+  - **Resolution:** Engineering Owner decision: code coverage percentage is not a blocking quality gate. No threshold, no Xdebug or PCOV, no new dependency. Behavioral tests and mutation checks remain the evidence; coverage may later become an informative metric. Coverage stays unmeasured by decision, so no percentage may be quoted.
+  - **Evidence:** [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates); [QUALITY_GATES.md §1](QUALITY_GATES.md#1-gate-inventory).
+  - **Date:** 2026-12-06
+- **Evidence:** no Xdebug or PCOV in the local PHP CLI; no coverage command
+  or threshold in `composer.json`/`phpunit.xml`; docs report test counts,
+  never percentages.
+- **Impact:** "covered" cannot be claimed numerically; agents must not invent
+  a percentage. Behavior coverage is strong where tests were checked
+  (security, tenancy, integrity).
+- **Recommendation:** decide whether to measure coverage (driver in CI) and
+  whether any threshold is wanted; mutation checks may be the better signal
+  for this codebase.
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-016"></a>
+## ENG-FIND-016 — Former demo password remains in history and docs; one rotation unconfirmed
+
+- **Area:** Security / Secrets
+- **Classification:** TECH-DEBT
+- **Status:** OPEN. Engineering Owner direction (2026-12-06): Git history is rewritten only with evidence that the credential was used in an exposed environment, was reused, or is still valid; otherwise rotation and confirmation are preferred. Confirmations (1)–(3) below are still pending.
+- **Evidence:** `git log -p -- database/seeders/UserSeeder.php` shows six
+  changed lines with a literal password in `Hash::make('…')`; the current
+  seeder has none. `docs/findings/README.md` (FIND-038) quotes the same
+  literal once. Value intentionally redacted. Separately,
+  `docs/security/public-deployment-review.md` requires rotating "a senha
+  mostrada na conversa"; the repository does not show whether that happened.
+- **Impact:** ENG-001 notes that removing a secret from the latest version is
+  not enough once it is in history. As a demo credential it is allowed
+  (ENG-001 "fake credentials"), **unless** it was ever used on an exposed
+  environment or reused elsewhere.
+- **Recommendation:** owner confirms that (1) no reachable environment ever
+  ran the old demo seeder, (2) the password is not reused anywhere, and
+  (3) the credential mentioned in the deploy review was rotated. Optionally
+  redact the literal from `docs/findings`. History rewrite is not
+  recommended (ENG-004) unless (1) or (2) is false.
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-017"></a>
+## ENG-FIND-017 — 404 bodies distinguish "no permission" from "no such resource"
+
+- **Area:** Security / API
+- **Classification:** CONFIRMED · TECH-DEBT
+- **Status:** OPEN, **priority security hardening** (Engineering Owner, 2026-12-06). Not fixed: the two 404 bodies are still distinguishable.
+- **Evidence:** `CheckPermission` answers `{"message": "Not found."}`. A
+  missing or out-of-scope route model raises `ModelNotFoundException`, which
+  Laravel turns into `NotFoundHttpException($e->getMessage())`
+  (`vendor/laravel/framework/src/Illuminate/Foundation/Exceptions/Handler.php`
+  around lines 773 and 1139). In JSON without debug the body is
+  `No query results for model [App\Models\X] <id>`. Route binding runs before
+  `permission:`, so for an organization the caller does not belong to, an
+  existing child id yields `Not found.` and a non-existent one yields the
+  model message. Tests assert only the 404 status (no test asserts either
+  body). **Reproduced in this audit** on `napi_test` inside a rolled-back
+  transaction, `app.debug=false`, with a real read token:
+  `GET /api/v1/organizations/<existing, no membership>` → 404
+  `{"message":"Not found."}`; `GET /api/v1/organizations/<unknown ULID>` → 404
+  `{"message":"No query results for model [App\Models\Organization] <id>"}`.
+- **Impact:** an existence oracle for ULIDs in a foreign tenant and a leak of
+  internal class names, against the "do not reveal existence" intent of
+  ADR-0006/0008. Practical risk is low because ULIDs are not guessable.
+- **Recommendation:** render binding misses on `api/*` with the same body as
+  the permission denial, and assert bodies in the isolation tests.
+- **Requires Human Decision:** YES (changes the error contract).
+
+<a id="eng-find-018"></a>
+## ENG-FIND-018 — No API versioning and deprecation policy
+
+- **Area:** API
+- **Classification:** ADR CANDIDATE
+- **Status:** OPEN
+- **Evidence:** `/api/v1` only; breaking changes were introduced inside v1 and
+  recorded as "Mudança de contrato" (ADR-0012 item 18, ADR-0013 items 7 and
+  11). Roadmap P12 plans a "contrato de API congelado".
+- **Impact:** agents cannot tell when a change needs `v2`, a deprecation
+  window, or only a note (ENG-006 "breaking public API contract").
+- **Recommendation:** an ADR on what counts as breaking, how it is announced,
+  and when v1 freezes.
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-019"></a>
+## ENG-FIND-019 — Vite/Tailwind declared but unused
+
+- **Area:** Frontend / Tooling
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** `package.json` (Vite 8, Tailwind 4, laravel-vite-plugin),
+  `vite.config.js`, `resources/css/app.css`, `resources/js/app.js`; no view
+  uses `@vite`; admin and landing use `public/css/*.css`; the `Dockerfile`
+  does not build assets; `composer setup` runs `npm run build`.
+- **Impact:** agents may style through an unused pipeline, or assume a build
+  step that production lacks. P2.6 (Visual Foundation) and P13 (Vue) decide
+  the frontend.
+- **Recommendation:** state in P2.6 whether the Vite pipeline is kept for
+  P13 or removed.
+- **Requires Human Decision:** YES (dependency decision).
+
+<a id="eng-find-020"></a>
+## ENG-FIND-020 — Document precedence and working agreements are not written in one place
+
+- **Area:** Governance
+- **Classification:** INCONSISTENT
+- **Status:** RESOLVED
+  - **Resolution:** The ten-level authority hierarchy is formalized, with the distinction that code and tests are evidence, not authority. `CLAUDE.md` and `AGENTS.md` were rewritten as equivalent entrypoints that route to it; the sentence "Fonte da verdade: `docs/`" is gone. Working agreements (no commits by agents; Trello board; no credential literals in tests) are written down. Remainders: the Constitution §4 text (ENG-FIND-028) and statements in `docs/` (ENG-FIND-029).
+  - **Evidence:** [GOVERNANCE.md §2, §3, §10](GOVERNANCE.md#2-authority-hierarchy); `CLAUDE.md` and `AGENTS.md` differ only in the adapter note (`diff`).
+  - **Date:** 2026-12-06
+- **Evidence:** `CLAUDE.md`: "Fonte da verdade: `docs/`"; Constitution §2/§4:
+  Constitution above ADRs and docs; `docs/README.md`: "O código é a fonte da
+  verdade"; this audit adds `.engineering/architecture`. Working agreements
+  (assistant never commits; task board on Trello) exist only in the owner's
+  assistant memory, outside the repository.
+- **Impact:** agents may resolve conflicts differently; unwritten agreements
+  are lost when a new agent starts.
+- **Recommendation:** one statement of precedence (proposal in
+  [GOVERNANCE.md](GOVERNANCE.md#2-authority-hierarchy)) and the working
+  agreements, approved and stored where agents read them.
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-021"></a>
+## ENG-FIND-021 — Pre-existing open findings carried into the Engineering System
+
+- **Area:** Security
+- **Classification:** DOCUMENTED
+- **Status:** OPEN
+- **Evidence:** `docs/findings/README.md` and `docs/product/current-state.md`:
+  FIND-008 (CPF hash reversible; blocker for any CPF feature), FIND-024
+  (Security Lab personas administrable), FIND-020 remainder, deferred parts
+  of FIND-012 (failed-login audit), FIND-015 and FIND-032 (per-user token cap).
+- **Impact:** agents must treat these as known constraints, not
+  rediscover or silently fix them (ENG-005).
+- **Recommendation:** keep them in the existing register; reference them
+  from task descriptions that touch the area.
+- **Requires Human Decision:** YES (each is already deferred by a human
+  decision; reprioritization is the owner's).
+
+<a id="eng-find-022"></a>
+## ENG-FIND-022 — Testing strategy is a de-facto architecture decision without ADR
+
+- **Area:** Testing
+- **Classification:** CONVENTION · ADR CANDIDATE
+- **Status:** OPEN
+- **Evidence:** PostgreSQL (not SQLite) in tests (`phpunit.xml`); real bearer
+  tokens instead of `actingAs()` for API behavior (`tests/Pest.php`
+  `asToken()`); route guardrails as tests (`RouteCoverageTest`); direct-SQL
+  integrity tests; seeding only in some directories; credential-literal ban.
+  Documented in `docs/testing/*`, decided in no ADR (ADR-0002 covers only the
+  database choice).
+- **Impact:** these rules protect security properties; an agent could
+  "simplify" them (e.g. switch to `actingAs()` or SQLite) without seeing a
+  decision.
+- **Recommendation:** an ADR or a section in `docs/testing` marked as binding.
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-023"></a>
+## ENG-FIND-023 — Production topology and operations have no ADR
+
+- **Area:** Operations
+- **Classification:** ADR CANDIDATE
+- **Status:** OPEN
+- **Evidence:** single image with Apache + `schedule:work` under supervisord;
+  read-only FS; external PostgreSQL over a Docker network; Nginx Proxy Manager
+  in front; `QUEUE_CONNECTION=sync`; cache and sessions in the database;
+  auto-migrate on start (`Dockerfile`, `compose.yaml`, `docker/*`,
+  `docs/deployment-portainer.md`, `docs/security/public-deployment-review.md`).
+  The scheduler has no `withoutOverlapping`/`onOneServer`.
+- **Impact:** replicas, queue introduction or scheduler changes would alter
+  behavior (duplicate scheduled runs, database cache contention) without a
+  recorded baseline.
+- **Recommendation:** an ADR fixing the current topology and its limits
+  (single replica assumed).
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-024"></a>
+## ENG-FIND-024 — Engineering Gate and generalization rule live only in `CLAUDE.md` and a doc page
+
+- **Area:** Governance
+- **Classification:** DOCUMENTED · ADR CANDIDATE
+- **Status:** RESOLVED
+  - **Resolution:** The Engineering Gate (five questions plus the Security Lab question) and the generalization / Abstraction Review rule are formalized tool-agnostically and versioned. Before this, `AGENTS.md` did not contain them at all. Not turned into an ADR; a Constitution amendment remains possible at the Engineering Owner's discretion.
+  - **Evidence:** [GOVERNANCE.md §5](GOVERNANCE.md#5-engineering-gate-and-abstraction); both entrypoints link to it.
+  - **Date:** 2026-12-06
+- **Evidence:** `CLAUDE.md` (git-ignored) and
+  `docs/architecture/project-structure.md` ("Regra de engenharia (permanente
+  desde a Fase 5.1)"); applied in every phase report since 5.1.
+- **Impact:** it is the project's main anti-overengineering control and
+  will drive agent behavior; its versioned copy is a section of a structure
+  page.
+- **Recommendation:** decide whether it becomes an ADR or a Constitution
+  amendment proposal.
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-025"></a>
+## ENG-FIND-025 — No observability beyond stderr logs and `/up`
+
+- **Area:** Operations
+- **Classification:** TECH-DEBT
+- **Status:** OPEN
+- **Evidence:** production `LOG_CHANNEL=stderr`, `LOG_LEVEL=warning`; health
+  check `/up`; no error tracking, metrics or alerting configuration in the
+  repository; the deploy review asks to "monitorar lockouts e autenticações"
+  if `/admin` stays public; `Lockout` events are dispatched but nothing
+  listens to them.
+- **Impact:** brute-force against the admin, scheduler failure or import
+  abuse would go unnoticed.
+- **Recommendation:** decide minimum monitoring for the public deployment
+  (P14 lists SLOs; the admin exposure exists now).
+- **Requires Human Decision:** YES (new infrastructure).
+
+<a id="eng-find-026"></a>
+## ENG-FIND-026 — Accepted ADRs are amended in place, against the ADR README
+
+- **Area:** Governance
+- **Classification:** INCONSISTENT
+- **Status:** RESOLVED
+  - **Resolution:** ADR amendment policy formalized: an Accepted ADR is not rewritten; typos, links, formatting and clarifications that keep the decision may be edited; a change of decision needs a new ADR (`Supersedes` / `Superseded by`) or an explicit amendment that preserves the previous decision. The in-place amendments made before 2026-12-06 stay as history and are not rewritten. A Proposed ADR is not a final decision, except decisions it marks as confirmed by the owner.
+  - **Evidence:** [GOVERNANCE.md §6.2](GOVERNANCE.md#62-adr-amendments), [§2 Level 3](GOVERNANCE.md#2-authority-hierarchy); consistent with `docs/architecture/decisions/README.md`, whose remaining gaps are in ENG-FIND-029.
+  - **Date:** 2026-12-06
+- **Evidence:** `docs/architecture/decisions/README.md`: "ADRs aceitos não são
+  reescritos: se uma decisão mudar, cria-se um novo ADR". In practice:
+  ADR-0008 "Adendo (Fase 4.4)" changes decisions 2 and 3; ADR-0014 "Emenda
+  P3-T07" reverses decision 14; ADR-0013 "Emenda P3-T09" extends item 26;
+  ADR-0007 has "Evolução" sections. ADR-0015 is implemented (T02) while
+  *Proposed*, by design ("o JUDGE do T08 o confere … antes de ele passar a
+  Accepted").
+- **Impact:** agents cannot tell whether the original text or the amendment
+  rules, nor whether a *Proposed* ADR may be implemented.
+- **Recommendation:** update the ADR README to the real lifecycle (Proposed
+  with confirmed decisions → implemented → JUDGE → Accepted; dated amendments
+  allowed) or return to superseding ADRs.
+- **Requires Human Decision:** YES.
+
+<a id="eng-find-027"></a>
+## ENG-FIND-027 — Entrypoints `CLAUDE.md` and `AGENTS.md` are git-ignored
+
+- **Area:** Governance
+- **Classification:** TECH-DEBT
+- **Status:** RESOLVED
+  - **Resolution:** Engineering Owner decision: `CLAUDE.md` and `AGENTS.md`
+    are versioned. Only the lines `CLAUDE.md` and `AGENTS.md` were removed
+    from `.gitignore`; `CLAUDE.local.md`, `*.claude.md`, `.claude/`,
+    `.agents/`, `/.ai/`, `/boost.json` and `/.mcp.json` stay ignored. Both
+    files were scanned for secret-like content first (none). They enter
+    history when the Engineering Owner commits them.
+  - **Evidence:** `git check-ignore -v CLAUDE.md AGENTS.md` returns no match
+    for them; `git status` lists both as untracked;
+    [GOVERNANCE.md §1, §13](GOVERNANCE.md#1-one-engineering-system-several-agent-adapters).
+  - **Date:** 2026-12-06
+- **Evidence:** `.gitignore` lists `CLAUDE.md` (under "Claude / IA") and
+  `AGENTS.md` (under "Laravel Boost (tooling local, regenerado por php
+  artisan boost:install)"); `git check-ignore -v` confirms both;
+  `git ls-files CLAUDE.md AGENTS.md` is empty. On 2026-12-06 both were
+  rewritten as equivalent entrypoints to the Engineering System. Split from
+  ENG-FIND-013.
+- **Impact:** a fresh clone, a future CI job or a cloud agent receives
+  `.engineering/` but no entrypoint, so nothing routes Claude or Codex to the
+  Constitution automatically, and the parity of the two files cannot be
+  reviewed in history. No rule is lost: every rule lives in `.engineering/`
+  or `docs/`.
+- **Recommendation:** version `CLAUDE.md` and `AGENTS.md` by removing those
+  two lines only, keeping `CLAUDE.local.md`, `*.claude.md`, `.claude/`,
+  `.agents/`, `/.ai/`, `/boost.json` and `/.mcp.json` ignored. Neither file
+  contains secrets. `boost:install` rewrites only the
+  `<laravel-boost-guidelines>` block and keeps the text above it (CONFIRMED:
+  `vendor/laravel/boost/src/Install/GuidelineWriter.php`, `preg_replace_callback`
+  on that block only).
+- **Requires Human Decision:** YES (the consolidation was authorized to
+  remove only the `.engineering/` rule).
+
+<a id="eng-find-028"></a>
+## ENG-FIND-028 — Constitution §4 lists nine authority levels; Governance uses ten
+
+- **Area:** Governance
+- **Classification:** INCONSISTENT (text only; no conflicting outcome)
+- **Status:** OPEN
+- **Evidence:** Constitution §4 (nine levels; "Project/domain documentation"
+  at 5); [GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy) splits that
+  level into product/domain documentation (5) and engineering architecture
+  maps (6). The relative order of the Constitution's levels is preserved
+  ([GOVERNANCE.md §2.1](GOVERNANCE.md#21-relation-to-constitution-4)).
+- **Impact:** low. A reader of the Constitution alone does not see where the
+  maps rank. The Constitution was not edited, because only the Engineering
+  Owner amends it (Constitution §5).
+- **Recommendation:** optionally amend Constitution §4 to name the maps or
+  to reference Governance §2.
+- **Requires Human Decision:** YES (constitutional amendment).
+
+<a id="eng-find-029"></a>
+## ENG-FIND-029 — Statements in `docs/` to align with the Governance
+
+- **Area:** Documentation
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:**
+  - `docs/README.md` line 3: "O código é a fonte da verdade". Governance §3
+    says code and tests are evidence, not authority over accepted decisions.
+  - `docs/architecture/decisions/README.md` states the supersession rule but
+    not the editorial exceptions, the explicit-amendment option, or how
+    confirmed decisions inside a *Proposed* ADR are treated (Governance §2,
+    §6.2).
+  - `docs/architecture/project-structure.md` holds the Engineering Gate with
+    three questions plus the Security Lab one. Governance §5 adds "is this
+    the second concrete case?" and "what is intentionally not created?",
+    which were already practiced through the Abstraction Review and the
+    "not created" rows.
+- **Impact:** an agent that reads `docs/` first may treat code as authority
+  or apply an older form of the gate.
+- **Recommendation:** an R1 documentation task points these passages to
+  `.engineering/management/GOVERNANCE.md`. `docs/` was out of scope for the
+  consolidation.
+- **Requires Human Decision:** NO.
+
+---
+
+## ADR candidates
+
+| Finding | Decision to formalize | Status |
+|---|---|---|
+| ENG-FIND-003 | Merged migrations are append-only; destructive steps need approval | Formalized in Governance §6.1 by Owner decision (2026-12-06); no ADR |
+| ENG-FIND-014 | JUDGE review: who, inputs, exit criteria, independence | Formalized as Engineering Assurance in Governance §7 (2026-12-06); no ADR |
+| ENG-FIND-018 | API versioning, breaking-change and deprecation policy | OPEN |
+| ENG-FIND-022 | Testing strategy (PostgreSQL, real tokens, route guardrails) | OPEN |
+| ENG-FIND-023 | Production topology and operational limits | OPEN; migration direction recorded under ENG-FIND-002 |
+| ENG-FIND-024 | Engineering Gate and generalization rule | Formalized in Governance §5 (2026-12-06); no ADR |
+| ENG-FIND-026 | ADR lifecycle and amendment process | Formalized in Governance §6.2 (2026-12-06); no ADR |
+
+## Decisions that require the owner before agents are created
+
+Original list (bootstrap audit), with the outcome of 2026-12-06:
+
+1. ~~Version `.engineering/` or define another trusted location (ENG-FIND-013).~~ Decided: versioned.
+2. ~~Approve the document precedence and write down working agreements (ENG-FIND-020).~~ Decided: Governance §2, §10.
+3. Define independent review / JUDGE (ENG-FIND-014) and CI (ENG-FIND-001). Review is defined; **CI is still open**.
+4. Decide the production migration process (ENG-FIND-002, ENG-FIND-003). Immutability is decided; the release step is a direction, **not implemented**.
+5. Confirm the credential questions in ENG-FIND-016. **Open.**
+6. ~~Decide the ADR lifecycle (ENG-FIND-026).~~ Decided: Governance §6.2.
+
+Still open after the consolidation: ENG-FIND-028 (Constitution §4 text).
+ENG-FIND-027 (version the entrypoints) was decided and resolved the same day.

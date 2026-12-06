@@ -1,0 +1,372 @@
+# NAPI — Engineering Governance
+
+> Version 1, 2026-12-06. Consolidates the bootstrap baseline of the same date
+> and records the Engineering Owner's decisions of that day (§13).
+> Authority: Level 7 (§2), subordinate to the
+> [Constitution](../constitution/ENGINEERING_CONSTITUTION.md). The decisions
+> in §13 are explicit human decisions (Level 1); this file is only where they
+> are written down. Where this file and the Constitution differ, the
+> Constitution wins.
+
+## 1. One Engineering System, several agent adapters
+
+| Location | Answers | Authority |
+|---|---|---|
+| `docs/` | **What NAPI is and why** decisions were taken: product, requirements, roadmap, phases, ADRs, API, schema, security, findings, history | Levels 3–5 |
+| `.engineering/` | **How engineering work is performed** in this repository: Constitution, governance, risk, escalation, workflow, quality gates, security baseline, confirmed architecture maps, future agent roles | Levels 2, 4, 6–8 |
+| `CLAUDE.md`, `AGENTS.md` | **Entrypoints only**, versioned. They introduce the project, give the reading order and point here. They hold no rule that is not written in `.engineering/` or `docs/` | none of their own |
+
+- `.engineering/` stays at the repository root and is versioned (decision
+  2026-12-06). It does not replace `docs/`; ADRs remain the record of
+  architectural decisions.
+- `CLAUDE.md` and `AGENTS.md` carry the same text except one adapter note,
+  so Claude, Codex or any other agent receive the same rules. A rule that
+  exists only in an entrypoint is a defect: move it here or to the right
+  document in `docs/`.
+- `.engineering/reports/` holds dated reports of engineering-system work.
+  They are history, not authority.
+
+Layout:
+
+```text
+.engineering/
+├── constitution/ENGINEERING_CONSTITUTION.md   Level 2
+├── architecture/*.md                          Level 6, maps ADRs + docs + code + tests
+├── management/                                Level 7 (SECURITY_BASELINE also Level 4)
+│   ├── GOVERNANCE.md            this file
+│   ├── RISK_MATRIX.md           R0–R4
+│   ├── ESCALATION_MATRIX.md     AUTO-RESOLVE / INFORM / APPROVAL REQUIRED
+│   ├── WORKFLOW.md              states, hand-offs, failure loops
+│   ├── QUALITY_GATES.md         gate inventory and status
+│   ├── SECURITY_BASELINE.md     controls mapped to code
+│   └── ENGINEERING_FINDINGS.md  ENG-FIND register
+├── agents/                                    Level 8 (not defined yet)
+└── reports/                                   history, no authority
+```
+
+## 2. Authority hierarchy
+
+When instructions conflict, the higher level wins. If the conflict cannot be
+resolved with this order, stop that part of the work and escalate
+([ESCALATION_MATRIX.md](ESCALATION_MATRIX.md)).
+
+| Level | Source | Files | Notes |
+|---|---|---|---|
+| 1 | **Explicit human decision** | decision of the Engineering Owner (§4); recorded in ADRs ("Decisões do usuário", "Decisões confirmadas"), phase reports and §13 | Overrides any agent instruction, workflow or task. Constitution changes still follow Constitution §5. Silence is never a decision (ENG-012) |
+| 2 | **Engineering Constitution** | [`.engineering/constitution/ENGINEERING_CONSTITUTION.md`](../constitution/ENGINEERING_CONSTITUTION.md) | Universal, non-negotiable. No agent, task or tool overrides it |
+| 3 | **Accepted architecture decisions** | `docs/architecture/decisions/ADR-*.md` with status *Accepted* | A *Proposed* ADR is not a final decision, except individual decisions it marks as already confirmed by the owner (e.g. ADR-0015's six confirmed decisions). *Superseded* ADRs are history |
+| 4 | **Security policies** | `docs/security/*`, [SECURITY_BASELINE.md](SECURITY_BASELINE.md) | The baseline summarizes and maps real controls; the more specific document in `docs/security/` keeps precedence for detail |
+| 5 | **Product / domain documentation** | `docs/**` not covered above | Requirements, expected behavior, product context, documented decisions |
+| 6 | **Engineering architecture maps** | [`.engineering/architecture/*`](../architecture/ARCHITECTURE.md) | Map ADRs + docs + code + tests so agents can read the system. They do not replace ADRs: if a map contradicts an accepted ADR, the ADR wins and the divergence is recorded as a finding |
+| 7 | **Management / governance rules** | `.engineering/management/*` | This file, [QUALITY_GATES.md](QUALITY_GATES.md), [RISK_MATRIX.md](RISK_MATRIX.md), [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md), [WORKFLOW.md](WORKFLOW.md) |
+| 8 | **Agent role instructions** | `.engineering/agents/*` | Not created yet |
+| 9 | **Task instructions** | Trello card, issue, implementation plan, task description | |
+| 10 | **Agent implementation preference** | the agent's own choices; generic tool guidance | Lowest authority |
+
+### 2.1 Relation to Constitution §4
+
+Constitution §4 lists nine levels. This table keeps their order and splits
+the Constitution's level 5 "Project/domain documentation" into Level 5
+(`docs/`) and Level 6 (architecture maps). No outcome changes: a map can
+never outrank `docs/`, an ADR or the Constitution. Aligning the
+Constitution's own text is a constitutional amendment and belongs to the
+Engineering Owner (ENG-FIND-028).
+
+### 2.2 Generated tool guidance
+
+The `<laravel-boost-guidelines>` block in `CLAUDE.md` and `AGENTS.md` is
+generated by `php artisan boost:install` (dev tooling, `require-dev`). It is
+generic Laravel advice at Level 10: it applies only where nothing above
+decides. Known overrides:
+
+| Boost guidance | NAPI rule | Source |
+|---|---|---|
+| Prefer PHPDoc over inline comments | Short inline comments that explain *why*; PHPDoc where types need it | CONVENTION in the codebase; [ARCHITECTURE.md §6](../architecture/ARCHITECTURE.md) |
+| Create documentation files only on request | Every task updates the documentation it affects (ENG-011, §9) | Constitution |
+| Default to API versioning | `/api/v1` only; no versioning policy yet | ENG-FIND-018 |
+| Laravel Cloud deployment | NAPI deploys a Docker image behind Portainer | `docs/deployment-portainer.md`, ENG-FIND-023 |
+
+## 3. Code and tests are evidence, not authority
+
+**Code and tests are evidence of implemented behavior, not automatic
+authority over documented architectural decisions.**
+
+When the code diverges from an accepted ADR or a higher-level document, the
+divergence is labeled **INCONSISTENT** or **TECH-DEBT** and recorded as a
+finding. It is never read as a new permission. Example: ADR-0007 places
+business rules in Actions; a controller holding a business rule is a finding,
+not evidence that controllers may now hold business rules.
+
+The evidence labels of [ARCHITECTURE.md](../architecture/ARCHITECTURE.md#evidence-labels)
+apply everywhere in `.engineering/`: CONFIRMED, DOCUMENTED, CONVENTION,
+INCONSISTENT, TECH-DEBT, UNKNOWN. **UNKNOWN never becomes a rule.**
+
+## 4. Engineering Owner
+
+The **Engineering Owner** is NAPI's final human authority (Level 1).
+
+Decides:
+
+- product intent and business-rule clarification (ENG-007);
+- architectural decisions (ENG-006) and ADR acceptance;
+- risk acceptance, including security risk;
+- Constitution amendments (Constitution §5);
+- approval of destructive operations (ENG-004);
+- release authority: what is integrated and deployed;
+- every change that [RISK_MATRIX.md](RISK_MATRIX.md) or
+  [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md) marks as requiring human
+  authorization.
+
+Does **not** need to approve: typos, lint or syntax corrections, formatting,
+test corrections that keep the expected business behavior, and implementation
+iterations contained in an already-approved design. The Escalation Matrix
+refines this.
+
+## 5. Engineering Gate and abstraction
+
+### 5.1 Engineering Gate
+
+Before creating a class, table, column or abstraction, answer:
+
+1. **Does this component need to exist?** Is there a real, independent
+   responsibility?
+2. **Does an equivalent already exist?** Reuse or extend before duplicating.
+3. **Does Laravel, PHP or PostgreSQL already solve it adequately?** Policy,
+   FormRequest, enum, FK, CHECK, transaction, native pagination first.
+4. **Is this the second concrete case that justifies an abstraction?** (§5.2)
+5. **What is intentionally NOT being created?**
+
+In the Security Lab, also: **must this really be vulnerable, or can it be
+demonstrated inside the controlled runner?** Insecure code lives only inside
+a use case in `app/Domain/Security`, on synthetic targets and actors, behind
+`security.lab.enabled` (off by default); no real model, route or
+configuration is weakened for a test; a test that writes rolls back, and only
+`security_test_runs` and `audit_logs` remain (ADR-0010).
+
+Record the answers in the delivery report as the **Engineering Gate** table
+(component, needs to exist, already existed, framework solves, decision;
+plus "must be vulnerable?" in the Security Lab), including what was evaluated
+and not created. A change that creates no class, table, column or
+abstraction needs no table.
+
+Origin: rule in force since Phase 5.1 (`docs/architecture/project-structure.md`,
+"Regra de engenharia"); first applied in
+`docs/phases/phase-05-1-security-lab-idor.md`.
+
+### 5.2 Generalization and Abstraction Review
+
+- Abstraction comes **after concrete evidence**, never in advance because it
+  might be useful later.
+- Generalize only after **two concrete cases**, and never in the same phase
+  in which the repetition appears.
+- With the second case implemented and green, answer in the report as an
+  **Abstraction Review**: (1) what actually repeated? (2) what deserves an
+  abstraction (reduces relevant duplication, stable meaning, simpler
+  maintenance, hides no important difference)? (3) what stays specific? The
+  answer guides the next phase.
+- Patterns are tools: Action for a real use case, DTO for a real boundary,
+  event when there is a consumer (ADR-0007).
+- Avoid without a concrete problem: Repository pattern, Services duplicating
+  Actions, interfaces without a second implementation, speculative
+  abstractions, premature infrastructure. Architecture stays proportional to
+  the problem.
+
+## 6. Change rules
+
+### 6.1 Migrations
+
+Decision of 2026-12-06: **migrations already merged or shared are
+immutable.**
+
+- A migration that exists only in local work in progress may still be
+  adjusted.
+- Once integrated into a shared branch, schema changes happen through a new,
+  additive migration.
+- Exceptions need explicit Engineering Owner approval. A destructive
+  migration is R4 and needs a recovery strategy (ENG-004).
+- Mapped in [DATABASE.md §10](../architecture/DATABASE.md#10-migrations).
+
+### 6.2 ADR amendments
+
+An *Accepted* ADR is a historical decision. Its history is not rewritten.
+
+| Change | How |
+|---|---|
+| Typo, broken link, formatting, clarification that does not change the decision | Edit the existing ADR |
+| Any change of decision | A new ADR, or an explicit amendment that preserves the previous decision |
+
+Preferred form: the original gets `Status: Superseded by ADR-YYYY` and the
+new one states `Supersedes: ADR-XXXX`. This matches
+`docs/architecture/decisions/README.md`. The in-place amendments made before
+this date (ADR-0007, ADR-0008, ADR-0013, ADR-0014) stay as they are; they are
+history and are not rewritten (ENG-FIND-026).
+
+### 6.3 Constitution
+
+Only the Engineering Owner amends the Constitution (Constitution §5). Agents
+may propose amendments with evidence; they never edit it while implementing
+a task.
+
+### 6.4 Quality gates
+
+Changing, disabling or weakening a gate is APPROVAL REQUIRED (ENG-002). This
+includes `phpstan.neon`, `pint.json`, `phpunit.xml`, `tests/Pest.php`, the
+expectations of an existing test, and `RouteCoverageTest` allowlists.
+
+## 7. Independent assurance
+
+ENG-009: the implementer is never the only approver. **Self-review by the
+implementer does not satisfy any assurance requirement.** Two independent
+assurance functions exist as concepts. Their agents are not created yet;
+[RISK_MATRIX.md](RISK_MATRIX.md) says when each is required.
+
+### 7.1 Engineering Assurance
+
+**JUDGE (legacy name) → Engineering Assurance.** Phase reports and ADRs that
+say "JUDGE" keep that name; they are not rewritten.
+
+Engineering Assurance is an **independent, adversarial review that tries to
+refute the solution.** It is performed by an agent or person other than the
+implementer and evaluates:
+
+correctness · architecture · domain rules · coupling · cohesion ·
+duplication · maintainability · API contracts · regression risk ·
+overengineering · underengineering · documentation consistency · evidence
+quality.
+
+Output: the refutation attempts, the evidence for each, and a verdict.
+
+### 7.2 Security Assurance
+
+Engineering Assurance asks whether the solution is good engineering.
+**Security Assurance** asks whether it preserves the security boundaries:
+authentication, authorization layers, tenant isolation, credential handling,
+input limits, secrets, error contracts that could reveal existence, Security
+Lab confinement. Different questions, different reviewer; the same reviewer
+may not do both on the same change. Required by risk level
+([RISK_MATRIX.md](RISK_MATRIX.md)).
+
+### 7.3 Verdicts
+
+Both functions use the same verdicts:
+
+| Verdict | Meaning | Next step |
+|---|---|---|
+| **PASS** | No objection | Continue the workflow |
+| **PASS WITH NOTES** | No blocking issue; notes are recorded | Continue; notes go to the report or the findings register |
+| **CHANGES REQUESTED** | Fixable within the approved design | Back to implementation, no human needed ([WORKFLOW.md](WORKFLOW.md#5-failure-loops)) |
+| **BLOCKED — DECISION REQUIRED** | Needs a decision beyond delegated authority | Engineering Owner (APPROVAL REQUIRED) |
+
+An assurance verdict is a veto: work does not move past a CHANGES REQUESTED
+or BLOCKED verdict.
+
+## 8. Evidence and quality gates
+
+- `composer test`, `composer lint` and `composer analyse` are mandatory
+  before a code task is declared complete ([QUALITY_GATES.md](QUALITY_GATES.md)).
+- Their status is **REQUIRED**, not ENFORCED: nothing runs them automatically.
+  **An agent-reported test success is evidence, not independent
+  enforcement.** They become ENFORCED only when CI exists (ENG-FIND-001).
+- **Code coverage percentage is not a blocking gate** (decision 2026-12-06).
+  No threshold, no coverage driver, no new dependency. Behavioral tests and
+  mutation checks remain the relevant evidence; coverage may later be added as
+  an informative metric.
+- Reports state which validations ran, their output, and what did not run
+  and why (ENG-008, ENG-010).
+- Uncertainty is labeled (UNKNOWN), never filled in.
+
+## 9. Documentation in the same delivery
+
+When an implementation changes architecture, security behavior, public
+contracts, domain rules or engineering workflow, the authoritative
+documentation is updated in the same delivery (Constitution ENG-011):
+
+| Change | Update |
+|---|---|
+| Architectural decision | ADR (§6.2) and the affected `.engineering/architecture/*` map |
+| Security behavior | `docs/security/*`, [SECURITY_BASELINE.md](SECURITY_BASELINE.md) |
+| Public API contract | `docs/api/*`, [API_CONTRACT.md](../architecture/API_CONTRACT.md) |
+| Domain rule | `docs/` domain or phase document, [DOMAIN_MODEL.md](../architecture/DOMAIN_MODEL.md) |
+| Schema | `docs/database/*`, [DATABASE.md](../architecture/DATABASE.md) |
+| Engineering workflow or gate | `.engineering/management/*` (gates: §6.4) |
+| Problem found and not fixed | `docs/findings/README.md` (product) or [ENGINEERING_FINDINGS.md](ENGINEERING_FINDINGS.md) (engineering system) |
+
+Findings are never deleted: they change status with a resolution, evidence
+and date.
+
+## 10. Working agreements
+
+| Agreement | Source |
+|---|---|
+| Agents do not commit or push. They hand over grouped `git add … && git commit -m "…"` commands; the Engineering Owner runs them | Standing instruction of the Engineering Owner to AI assistants, written here on 2026-12-06 |
+| Tasks are tracked on the NAPI Trello board ("quadro", "card"); Linear does not hold this project | Standing instruction of the Engineering Owner; phase reports |
+| No credential literals in tests: use `UserFactory::password()`, `UserSeeder::DEMO_PASSWORD` or `Str::password()` | `tests/Unit/TestCredentialsTest.php` enforces it |
+| `docs/` is written in Portuguese; `.engineering/` in English | CONVENTION |
+
+## 11. Least privilege
+
+- **Product:** functional permissions by profile, contextual permissions by
+  role, token abilities that only narrow, short-lived privileged tokens,
+  Security Lab off by default ([AUTHORIZATION.md](../architecture/AUTHORIZATION.md)).
+- **Engineering work:** an agent works in the repository and the local test
+  database. It does not need production credentials, the production `.env`,
+  Portainer or the database server. It never reads aloud, prints or copies a
+  secret value; it reports only the location (ENG-001).
+- **Seeds and bootstrap:** demo accounts are refused outside `local` and
+  `testing`; the bootstrap administrator comes from environment variables
+  only when none exists.
+
+## 12. Boundaries that must be preserved
+
+Changing any of these is an architectural decision (ENG-006, R4), not an
+implementation detail:
+
+1. Layered authorization with `User::hasPermission()` as the single
+   functional source; no shortcuts such as `is_admin`, e-mail lists or slug
+   checks outside the IAM domain (ADR-0008).
+2. Two adapters, one domain: API (Sanctum bearer) and admin (Blade, `web`
+   session); rules live in Policies and Actions, never duplicated in
+   controllers; no session on the API (ADR-0009).
+3. Organization explicit in the URL, membership-based contextual permissions,
+   no Global Scope, global admin without implicit tenant access (ADR-0011).
+4. Tenant integrity also in PostgreSQL: composite FKs, immutability triggers,
+   archive instead of delete where defined (ADR-0012).
+5. One credential check with shared counters; privileged accounts get tokens
+   only in the admin area (ADR-0013).
+6. Expensive operations: limits before work, synchronous until measured, no
+   network from user input (ADR-0013, ADR-0014).
+7. Security Lab confinement (ADR-0010).
+8. Audit through synchronous events inside the operation's transaction;
+   audit is append-only (ADR-0005, ADR-0011).
+9. Actions are the home of business rules and writes are transactional where
+   the domain requires it; controllers stay thin; no abstraction without a
+   concrete problem (ADR-0007, §5).
+
+Full maps: [`.engineering/architecture/`](../architecture/ARCHITECTURE.md).
+
+## 13. Decision log
+
+Explicit Engineering Owner decisions (Level 1) recorded in this file.
+
+| Date | Decision | Recorded in |
+|---|---|---|
+| 2026-12-06 | `.engineering/` is versioned in Git and stays at the repository root, separate from `docs/` | §1; ENG-FIND-013 |
+| 2026-12-06 | The ten-level authority hierarchy, with `CLAUDE.md` and `AGENTS.md` as equivalent entrypoints | §1, §2; ENG-FIND-020 |
+| 2026-12-06 | `CLAUDE.md` and `AGENTS.md` are versioned in Git; local-only Claude and Boost artifacts stay ignored | §1; ENG-FIND-027 |
+| 2026-12-06 | Code and tests are evidence, not automatic authority | §3 |
+| 2026-12-06 | The Engineering Owner role | §4 |
+| 2026-12-06 | Engineering Gate and abstraction rule formalized tool-agnostically | §5; ENG-FIND-024 |
+| 2026-12-06 | Merged or shared migrations are immutable | §6.1; ENG-FIND-003 |
+| 2026-12-06 | ADR amendment policy: no silent rewrite; change of decision by new ADR or explicit amendment | §6.2; ENG-FIND-026 |
+| 2026-12-06 | JUDGE evolves into Engineering Assurance; Security Assurance is a separate gate | §7; ENG-FIND-014 |
+| 2026-12-06 | Code coverage percentage is not a blocking gate | §8; ENG-FIND-015 |
+| 2026-12-06 | Direction: production migrations should move to an explicit, controlled release step instead of container start; `db:seed --force` in production is to be re-evaluated by the future Platform / Release Engineering function. Infrastructure unchanged for now | ENG-FIND-002 |
+| 2026-12-06 | Git history is rewritten only with evidence that the credential was used in an exposed environment, reused, or is still valid; otherwise rotation and confirmation are preferred | ENG-FIND-016 |
+| 2026-12-06 | ENG-FIND-017 stays open as priority security hardening | ENG-FIND-017 |
+
+## 14. Open governance questions
+
+Tracked in [ENGINEERING_FINDINGS.md](ENGINEERING_FINDINGS.md) with
+"Requires Human Decision: YES". Most relevant to agent autonomy:
+ENG-FIND-001 (no CI), ENG-FIND-002 (migrations at container start),
+ENG-FIND-028 (Constitution §4 text).
