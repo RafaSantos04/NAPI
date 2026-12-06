@@ -1,7 +1,8 @@
 # NAPI — Engineering Governance
 
 > Version 1, 2026-12-06. Consolidates the bootstrap baseline of the same date
-> and records the Engineering Owner's decisions of that day (§13).
+> and records the Engineering Owner's decisions of that day (§13). Updated
+> the same day for the Constitution amendment of §4 and Agent System V1.
 > Authority: Level 7 (§2), subordinate to the
 > [Constitution](../constitution/ENGINEERING_CONSTITUTION.md). The decisions
 > in §13 are explicit human decisions (Level 1); this file is only where they
@@ -13,7 +14,7 @@
 | Location | Answers | Authority |
 |---|---|---|
 | `docs/` | **What NAPI is and why** decisions were taken: product, requirements, roadmap, phases, ADRs, API, schema, security, findings, history | Levels 3–5 |
-| `.engineering/` | **How engineering work is performed** in this repository: Constitution, governance, risk, escalation, workflow, quality gates, security baseline, confirmed architecture maps, future agent roles | Levels 2, 4, 6–8 |
+| `.engineering/` | **How engineering work is performed** in this repository: Constitution, governance, risk, escalation, workflow, quality gates, security baseline, confirmed architecture maps, handoff protocol, agent roles | Levels 2, 4, 6–8 |
 | `CLAUDE.md`, `AGENTS.md` | **Entrypoints only**, versioned. They introduce the project, give the reading order and point here. They hold no rule that is not written in `.engineering/` or `docs/` | none of their own |
 
 - `.engineering/` stays at the repository root and is versioned (decision
@@ -37,10 +38,11 @@ Layout:
 │   ├── RISK_MATRIX.md           R0–R4
 │   ├── ESCALATION_MATRIX.md     AUTO-RESOLVE / INFORM / APPROVAL REQUIRED
 │   ├── WORKFLOW.md              states, hand-offs, failure loops
+│   ├── HANDOFF_PROTOCOL.md      handoff format, verdicts, routing
 │   ├── QUALITY_GATES.md         gate inventory and status
 │   ├── SECURITY_BASELINE.md     controls mapped to code
 │   └── ENGINEERING_FINDINGS.md  ENG-FIND register
-├── agents/                                    Level 8 (not defined yet)
+├── agents/                                    Level 8, Agent Team V1 (six roles)
 └── reports/                                   history, no authority
 ```
 
@@ -58,19 +60,20 @@ resolved with this order, stop that part of the work and escalate
 | 4 | **Security policies** | `docs/security/*`, [SECURITY_BASELINE.md](SECURITY_BASELINE.md) | The baseline summarizes and maps real controls; the more specific document in `docs/security/` keeps precedence for detail |
 | 5 | **Product / domain documentation** | `docs/**` not covered above | Requirements, expected behavior, product context, documented decisions |
 | 6 | **Engineering architecture maps** | [`.engineering/architecture/*`](../architecture/ARCHITECTURE.md) | Map ADRs + docs + code + tests so agents can read the system. They do not replace ADRs: if a map contradicts an accepted ADR, the ADR wins and the divergence is recorded as a finding |
-| 7 | **Management / governance rules** | `.engineering/management/*` | This file, [QUALITY_GATES.md](QUALITY_GATES.md), [RISK_MATRIX.md](RISK_MATRIX.md), [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md), [WORKFLOW.md](WORKFLOW.md) |
-| 8 | **Agent role instructions** | `.engineering/agents/*` | Not created yet |
+| 7 | **Management / governance rules** | `.engineering/management/*` | This file, [QUALITY_GATES.md](QUALITY_GATES.md), [RISK_MATRIX.md](RISK_MATRIX.md), [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md), [WORKFLOW.md](WORKFLOW.md), [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md) |
+| 8 | **Agent role instructions** | `.engineering/agents/*`: [engineering-manager](../agents/engineering-manager.md), [backend-engineer](../agents/backend-engineer.md), [quality-engineer](../agents/quality-engineer.md), [engineering-assurance](../agents/engineering-assurance.md), [security-assurance](../agents/security-assurance.md), [platform-release-engineer](../agents/platform-release-engineer.md) | Define responsibility, not architecture. A role never redefines a higher level. A role is not an instance: each instance receives its task, branch or worktree, context and state separately |
 | 9 | **Task instructions** | Trello card, issue, implementation plan, task description | |
 | 10 | **Agent implementation preference** | the agent's own choices; generic tool guidance | Lowest authority |
 
 ### 2.1 Relation to Constitution §4
 
-Constitution §4 lists nine levels. This table keeps their order and splits
-the Constitution's level 5 "Project/domain documentation" into Level 5
-(`docs/`) and Level 6 (architecture maps). No outcome changes: a map can
-never outrank `docs/`, an ADR or the Constitution. Aligning the
-Constitution's own text is a constitutional amendment and belongs to the
-Engineering Owner (ENG-FIND-028).
+Constitution §4 lists the same ten levels in the same order. Until
+2026-12-06 it listed nine, with architecture maps inside "Project/domain
+documentation"; the Engineering Owner approved the amendment that made them
+a separate level (Constitution §5, ENG-FIND-028). No outcome changed: a map
+never outranks `docs/`, an ADR or the Constitution. This table names the
+documents of each level; where its wording and the Constitution's differ,
+the Constitution's text wins.
 
 ### 2.2 Generated tool guidance
 
@@ -217,7 +220,10 @@ expectations of an existing test, and `RouteCoverageTest` allowlists.
 
 ENG-009: the implementer is never the only approver. **Self-review by the
 implementer does not satisfy any assurance requirement.** Two independent
-assurance functions exist as concepts. Their agents are not created yet;
+assurance functions exist, performed by the roles
+[engineering-assurance.md](../agents/engineering-assurance.md) and
+[security-assurance.md](../agents/security-assurance.md), always in an
+instance other than the implementer's.
 [RISK_MATRIX.md](RISK_MATRIX.md) says when each is required.
 
 ### 7.1 Engineering Assurance
@@ -248,7 +254,8 @@ may not do both on the same change. Required by risk level
 
 ### 7.3 Verdicts
 
-Both functions use the same verdicts:
+Both functions, and Quality Engineering, use the same verdicts
+([HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md)):
 
 | Verdict | Meaning | Next step |
 |---|---|---|
@@ -363,10 +370,13 @@ Explicit Engineering Owner decisions (Level 1) recorded in this file.
 | 2026-12-06 | Direction: production migrations should move to an explicit, controlled release step instead of container start; `db:seed --force` in production is to be re-evaluated by the future Platform / Release Engineering function. Infrastructure unchanged for now | ENG-FIND-002 |
 | 2026-12-06 | Git history is rewritten only with evidence that the credential was used in an exposed environment, reused, or is still valid; otherwise rotation and confirmation are preferred | ENG-FIND-016 |
 | 2026-12-06 | ENG-FIND-017 stays open as priority security hardening | ENG-FIND-017 |
+| 2026-12-06 | Constitution §4 amended to the same ten levels as §2 (constitutional amendment, Constitution §5) | §2.1; ENG-FIND-028 |
+| 2026-12-06 | Agent Team V1: Engineering Manager, Backend Engineer, Quality Engineer, Engineering Assurance, Security Assurance, Platform / Release Engineer. Frontend, data, DevOps and product roles are intentionally not created until a concrete need exists (§5) | §2 Level 8; `.engineering/agents/` |
+| 2026-12-06 | Handoff Protocol: one handoff format for every role; only the four verdicts of §7.3 | [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md) |
 
 ## 14. Open governance questions
 
 Tracked in [ENGINEERING_FINDINGS.md](ENGINEERING_FINDINGS.md) with
 "Requires Human Decision: YES". Most relevant to agent autonomy:
 ENG-FIND-001 (no CI), ENG-FIND-002 (migrations at container start),
-ENG-FIND-028 (Constitution §4 text).
+ENG-FIND-030 (authority of the unconfirmed text of a *Proposed* ADR).

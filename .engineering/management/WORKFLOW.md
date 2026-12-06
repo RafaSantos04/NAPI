@@ -1,8 +1,9 @@
 # NAPI — Engineering Workflow
 
 > Version 1, 2026-12-06. Conceptual workflow: stages, states and hand-offs.
-> It names **functions**, not agents; agent roles will be defined later in
-> `.engineering/agents/`. Authority: Level 7
+> It names **functions**; §7 maps them to the roles of
+> [`.engineering/agents/`](../agents/engineering-manager.md). Handoff format:
+> [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md). Authority: Level 7
 > ([GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)).
 > Risk levels: [RISK_MATRIX.md](RISK_MATRIX.md). Escalation:
 > [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md).
@@ -47,7 +48,7 @@ Any stage may stop the flow with an escalation
 | **Context / Risk Classification** | Load only the needed context and classify | Framed task | Risk level R0–R4 with reason; documents read; required gates ([RISK_MATRIX.md](RISK_MATRIX.md)) | R4: paused until Owner decision. R3 with semantic change: approach approved |
 | **Implementation** | Build the change inside the approved design | Classified task | Code, tests, documentation (ENG-011), Engineering Gate table when components are created | Narrowest tests green |
 | **Self Review** | The implementer checks its own work | Diff | Notes, corrections | Done; it is **not** an approval (ENG-009) |
-| **Quality Engineering** | Verify behavior and evidence independently | Diff and hand-off | PASS / FAIL with evidence | Expected behavior proven by tests that would fail without the change |
+| **Quality Engineering** | Verify behavior and evidence independently | Diff and hand-off | Verdict ([GOVERNANCE.md §7.3](GOVERNANCE.md#73-verdicts)) with evidence | Expected behavior proven by tests that would fail without the change |
 | **Engineering Assurance** | Adversarial refutation of the solution ([GOVERNANCE.md §7.1](GOVERNANCE.md#71-engineering-assurance)) | Diff, evidence, documents | Verdict and refutation list | PASS or PASS WITH NOTES. Required from R2 |
 | **Security Assurance** | Verify security boundaries ([GOVERNANCE.md §7.2](GOVERNANCE.md#72-security-assurance)) | Diff, evidence, security docs | Verdict | PASS or PASS WITH NOTES. Required per [RISK_MATRIX.md](RISK_MATRIX.md) |
 | **Automated Gates** | Run `composer test`, `composer lint`, `composer analyse` on the final state | Final diff | Verbatim results | All pass. Today run by hand (REQUIRED, not ENFORCED); CI later |
@@ -57,7 +58,8 @@ Any stage may stop the flow with an escalation
 
 ## 3. Hand-off package
 
-Each stage passes on:
+The format is [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md). Each stage passes
+on at least:
 
 1. task reference and acceptance criteria;
 2. risk level and its reason;
@@ -85,7 +87,7 @@ the gaps by assumption.
 ## 5. Failure loops
 
 ```text
-Quality Engineering FAIL
+Quality Engineering CHANGES REQUESTED
         ↓
 Implementation
         ↓
@@ -95,9 +97,11 @@ Quality Engineering again
 ```
 
 ```text
-Engineering Assurance  → CHANGES REQUESTED → Implementation → Engineering Assurance
-Security Assurance     → CHANGES REQUESTED → Implementation → Security Assurance
+Engineering Assurance  → CHANGES REQUESTED → Implementation → Quality Engineering* → Engineering Assurance
+Security Assurance     → CHANGES REQUESTED → Implementation → Quality Engineering  → Security Assurance
 ```
+
+\* when the fix may affect behavior.
 
 These loops need **no human** while:
 
@@ -126,15 +130,34 @@ Quality Engineering before returning.
 | `APPROVED` | All required gates and approvals passed |
 | `INTEGRATED` | Committed to the shared branch by the Engineering Owner |
 
-## 7. Until agent roles exist
+## 7. Roles and instances
 
-- One agent may perform several functions, but **never implementation and
-  assurance on the same change** (ENG-009). Assurance runs in a separate
-  agent session or by a person, with only the hand-off package and the
-  repository as input.
-- At R0 and R1, when no separate Quality Engineering function is available,
+| Stage | Role |
+|---|---|
+| Engineering Management, Context / Risk Classification | [Engineering Manager](../agents/engineering-manager.md) |
+| Implementation, Self Review | [Backend Engineer](../agents/backend-engineer.md); [Platform / Release Engineer](../agents/platform-release-engineer.md) for CI, Docker, runtime and release work |
+| Quality Engineering | [Quality Engineer](../agents/quality-engineer.md) |
+| Engineering Assurance | [Engineering Assurance](../agents/engineering-assurance.md) |
+| Security Assurance | [Security Assurance](../agents/security-assurance.md) |
+| Automated Gates | the Quality Engineer, on the state it verifies, until CI exists (ENG-FIND-001) |
+| Engineering Owner Review, PR / Integration | the Engineering Owner (human) |
+
+A role is not an instance. An instance is one agent session performing one
+role for one task; it receives the task, branch or worktree, context and
+state separately. Role files are never copied per instance.
+
+- One instance may perform several functions, but **never implementation and
+  assurance on the same change** (ENG-009), and never Engineering Assurance
+  and Security Assurance on the same change
+  ([GOVERNANCE.md §7.2](GOVERNANCE.md#72-security-assurance)). Assurance runs
+  in a separate instance or by a person, with only the hand-off package and
+  the repository as input.
+- A Quality Engineering verdict does not count as an Engineering Assurance
+  verdict, and neither counts as a Security Assurance verdict.
+- At R0 and R1, when no separate Quality Engineering instance is available,
   the Engineering Owner's integration step (§4) is the independent check
   ([RISK_MATRIX.md §4](RISK_MATRIX.md#4-known-limits-of-this-version)).
 - Engineering Management and Context / Risk Classification may be performed
-  by the implementing agent, provided the classification is written in the
-  hand-off and can be challenged by assurance.
+  by the implementing instance when no separate Engineering Manager instance
+  is available, provided the classification is written in the hand-off and
+  can be challenged by assurance.

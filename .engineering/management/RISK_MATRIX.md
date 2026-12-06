@@ -1,7 +1,9 @@
 # NAPI — Risk Matrix
 
-> Version 1, 2026-12-06. Organizational framework only: it names levels and
-> required gates, not agents. Authority: Level 7
+> Version 1, 2026-12-06. Organizational framework: it names levels and
+> required gates. The roles that perform each gate are in
+> [`.engineering/agents/`](../agents/engineering-manager.md) (Agent Team V1,
+> same date). Authority: Level 7
 > ([GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)), subordinate to
 > the [Constitution](../constitution/ENGINEERING_CONSTITUTION.md).
 > Assurance functions: [GOVERNANCE.md §7](GOVERNANCE.md#7-independent-assurance).
@@ -129,11 +131,13 @@ implementer's own run is evidence, not independent verification.
   Owner running the integration ([WORKFLOW.md §4](WORKFLOW.md#4-integration)).
 - Production applies migrations at container start (ENG-FIND-002): an R3
   migration reaches production at the next restart after integration.
-- The assurance functions are defined but not yet assigned to agents. Until
-  they are, the assurance step must be performed by a separate agent session
-  or a person, never by the implementer (ENG-009).
-- ENG-009 at R0 and R1: the independent check is Quality Engineering,
-  performed by a function other than the implementer. Until roles exist, the
-  Engineering Owner's integration step (the Owner runs every commit,
+- The assurance functions are assigned to the roles
+  [engineering-assurance.md](../agents/engineering-assurance.md) and
+  [security-assurance.md](../agents/security-assurance.md). Each is performed
+  by an instance other than the implementer's, or by a person (ENG-009).
+- ENG-009 at R0 and R1: the independent check is Quality Engineering
+  ([quality-engineer.md](../agents/quality-engineer.md)), performed by an
+  instance other than the implementer's. When no such instance is available,
+  the Engineering Owner's integration step (the Owner runs every commit,
   [WORKFLOW.md §4](WORKFLOW.md#4-integration)) is that independent check. It
   is not an approval step and needs no written decision.

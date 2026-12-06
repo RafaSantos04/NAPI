@@ -1,6 +1,8 @@
 # NAPI — Escalation Matrix
 
-> Version 1, 2026-12-06. Organizational framework only; no agent roles yet.
+> Version 1, 2026-12-06. Organizational framework; the roles that apply it
+> are in [`.engineering/agents/`](../agents/engineering-manager.md), and
+> escalations travel in handoffs ([HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md)).
 > Authority: Level 7 ([GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)).
 > The Engineering Owner is the only escalation target
 > ([GOVERNANCE.md §4](GOVERNANCE.md#4-engineering-owner)).
@@ -58,7 +60,7 @@ decision may continue; the dependent part does not.
 | R2 | INFORM during the work; human review before merge |
 | R3 | APPROVAL REQUIRED at the appropriate gate ([RISK_MATRIX.md §2](RISK_MATRIX.md#r3--high)) |
 | R4 | APPROVAL REQUIRED before implementation |
-| Quality Engineering FAIL with defined expected behavior | AUTO-RESOLVE |
+| Quality Engineering CHANGES REQUESTED with defined expected behavior | AUTO-RESOLVE |
 | Engineering or Security Assurance CHANGES REQUESTED inside the approved design | AUTO-RESOLVE |
 | Engineering or Security Assurance BLOCKED — DECISION REQUIRED | APPROVAL REQUIRED |
 | A failure loop that does not converge (§3) | APPROVAL REQUIRED |
