@@ -32,6 +32,9 @@ CLAUDE.md
 CLAUDE.local.md
 *.claude.md
 
+# Engenharia / IA
+.engineering/
+
 # Laravel Boost (tooling local, regenerado por php artisan boost:install)
 .agents/
 AGENTS.md
