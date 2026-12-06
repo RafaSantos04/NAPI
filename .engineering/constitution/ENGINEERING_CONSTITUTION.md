@@ -219,10 +219,15 @@ If instructions conflict, use the following precedence:
 3. Approved Architecture Decisions.
 4. Security policies.
 5. Project/domain documentation.
-6. Management workflow rules.
-7. Role-specific agent instructions.
-8. Individual task instructions.
-9. Agent implementation preferences.
+6. Engineering architecture maps.
+7. Management workflow rules.
+8. Role-specific agent instructions.
+9. Individual task instructions.
+10. Agent implementation preferences.
+
+Engineering architecture maps describe how the decisions and documentation above them are implemented. They never outrank them.
+
+The Engineering Governance (`.engineering/management/GOVERNANCE.md`, §2) lists the documents that belong to each level.
 
 If the conflict cannot be resolved using this hierarchy, escalate it.
 
@@ -241,3 +246,7 @@ Agents may:
 Agents may NOT independently modify constitutional rules.
 
 Any amendment requires explicit human approval and must be recorded as an intentional governance change.
+
+Recorded amendments:
+
+- 2026-12-06 — §4 lists ten levels instead of nine: "Engineering architecture maps" became a separate level below project/domain documentation. The order of every other level is unchanged. Approved by the Engineering Owner; recorded in the Engineering Governance decision log and in ENG-FIND-028.
