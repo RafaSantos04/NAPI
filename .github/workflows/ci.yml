@@ -1,0 +1,94 @@
+# Quality gates CI (PLATFORM-01).
+# Authority: Engineering Owner decision of 2026-12-07, recorded in
+# docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md.
+#
+# Runs only `composer lint`, `composer analyse` and `composer test`, in that
+# order, stopping at the first failure. No secrets, cache, matrix or deploy.
+#
+# The required status check of `main` refers to the job name "Quality gates".
+# Renaming the workflow or the job silently breaks that check: rename only
+# together with the branch protection setting and ADR-0016.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gates:
+    name: Quality gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    container:
+      image: php:8.4.27-cli-bookworm
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: napi_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d napi_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    # Nothing that phpunit.xml sets in <env>: a job variable would override it.
+    env:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: ""
+      COMPOSER_PROCESS_TIMEOUT: "0"
+      COMPOSER_ALLOW_SUPERUSER: "1"
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install system packages and PHP extensions
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libicu-dev libpq-dev libzip-dev
+          docker-php-ext-install -j"$(nproc)" intl pdo_pgsql zip
+          php -m
+
+      # SHA-256 from https://getcomposer.org/download/2.8.12/composer.phar.sha256sum
+      - name: Install Composer 2.8.12 (SHA-256 verified)
+        run: |
+          curl -fsSL --proto '=https' -o /tmp/composer.phar https://getcomposer.org/download/2.8.12/composer.phar
+          echo "f446ea719708bb85fcbf4ef18def5d0515f1f9b4d703f6d820c9c1656e10a2f2  /tmp/composer.phar" | sha256sum --check -
+          install -m 0755 /tmp/composer.phar /usr/local/bin/composer
+          composer --version
+
+      # No git in the container: checkout uses the GitHub REST API (ADR-0016, N4).
+      - name: Check out the repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Create .env from .env.example
+        run: cp .env.example .env
+
+      - name: Install Composer dependencies from composer.lock
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Generate an ephemeral application key
+        run: php artisan key:generate
+
+      - name: composer lint
+        run: composer lint
+
+      - name: composer analyse
+        run: composer analyse
+
+      - name: composer test
+        run: composer test

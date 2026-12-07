@@ -23,6 +23,11 @@
 > **Update 2026-12-06 (governance follow-up):** ENG-FIND-030 and 031
 > resolved by explicit Engineering Owner decisions
 > ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)).
+>
+> **Update 2026-12-07 (Golden Path #1, PLATFORM-01):** ENG-FIND-032 was
+> found by the first workflow run through the Agent System and resolved the
+> same day by an Engineering Owner decision. ENG-FIND-033, 034 and 035 were
+> recorded by the same task and stay OPEN.
 
 ## Summary
 
@@ -59,6 +64,10 @@
 | [ENG-FIND-029](#eng-find-029) | Statements in `docs/` to align with the Governance | Documentation | INCONSISTENT | NO | OPEN |
 | [ENG-FIND-030](#eng-find-030) | Authority of the unconfirmed text of a *Proposed* ADR is not written | Governance | INCONSISTENT | YES | RESOLVED 2026-12-06 |
 | [ENG-FIND-031](#eng-find-031) | Entrypoints still say agent roles are "not defined yet" | Documentation | INCONSISTENT | NO | RESOLVED 2026-12-06 |
+| [ENG-FIND-032](#eng-find-032) | No route for the Engineering Assurance review of an R4 proposal | Governance | INCONSISTENT | YES | RESOLVED 2026-12-07 |
+| [ENG-FIND-033](#eng-find-033) | `composer test` runs under Composer's 300 s process timeout; the suite takes about 248 s | Quality / Tooling | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-034](#eng-find-034) | Production PostgreSQL version is not documented | Operations / Database | UNKNOWN | NO | OPEN |
+| [ENG-FIND-035](#eng-find-035) | Production image builds with an unmaintained Composer line and a PHP patch behind a security release | Operations / Supply chain | TECH-DEBT | YES | OPEN |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -71,6 +80,47 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 - **Area:** Quality
 - **Classification:** TECH-DEBT
 - **Status:** OPEN. CI was not created in the 2026-12-06 consolidation; the gates stay REQUIRED, not ENFORCED. Blocks autonomous development.
+  - **Engineering Owner decision (2026-12-07, PLATFORM-01):** GitHub Actions
+    CI, Option A: one workflow running `composer lint` → `composer analyse`
+    → `composer test` on `php:8.4.27-cli-bookworm`, Composer 2.8 with
+    checksum verification and an ephemeral `postgres:17`, on pull requests
+    to `main` and pushes to `main`, `permissions: contents: read`, no
+    secrets. Integration model: task branch → Owner push → pull request →
+    CI → required check → Owner merge. This finding is resolved only with
+    evidence that (1) the workflow exists; (2) the real CI runs the REQUIRED
+    gates successfully; (3) a deliberately invalid branch makes CI fail; (4)
+    the CI check blocks integration into `main`. If (4) cannot be
+    configured, the limitation is documented and the finding stays OPEN.
+    The `composer audit` of the Recommendation below is excluded from the V1
+    CI as a blocking gate (Owner decision §2); it stays AVAILABLE
+    ([QUALITY_GATES.md](QUALITY_GATES.md)).
+  - **Progress (2026-12-07):** criterion 1 is delivered by PLATFORM-01:
+    `.github/workflows/ci.yml` (workflow `CI`, check `Quality gates`) and
+    [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)
+    (*Proposed* until the Owner accepts it before merge). Once integrated,
+    the three gates are AUTOMATED, not ENFORCED. Criteria 2 to 4 need the
+    Engineering Owner: the first CI run after the push, the negative
+    validation on a disposable branch, and the required check on `main`
+    (ADR-0016, "Operação"). The criterion 4 evidence (a red Pint PR shown
+    blocked) does not cover a pull request written to defeat the check. A
+    `pull_request` run executes the PR's own content, and any executed
+    content can make `Quality gates` green without the real gates passing.
+    Examples, not an exhaustive list: the workflow, and a second workflow
+    with a job named `Quality gates`; all of `composer.json` and
+    `composer.lock`; the gate configurations (`phpunit.xml`, `pint.json`,
+    `phpstan.neon`); the tests, including `tests/Pest.php` and
+    `tests/TestCase.php`; application code loaded by artisan or the suite.
+    A test file containing only `<?php exit(0);` ends the suite with exit
+    code 0 while another test fails, with no configuration file touched.
+    This was demonstrated locally by the Quality Engineer with PHPUnit; the
+    mechanism is the same under Pest; it was not demonstrated on GitHub. So
+    the required check reports the result of the PR's own code: it blocks
+    honest mistakes and
+    regressions, but not a PR written to defeat it, and against that
+    enforcement rests on the Engineering Owner's review of every PR before
+    merge (ADR-0016, "Security Impact"). Whether ENG-FIND-001 may be
+    resolved with this residual is an Engineering Owner decision; it is not
+    decided here.
 - **Evidence:** no `.github/`, no other CI configuration; `.git/hooks`
   contains only samples; `composer.json` scripts `test`, `lint`, `analyse`
   exist; `CLAUDE.md` requires them; remote is GitHub (`origin`).
@@ -747,6 +797,121 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 - **Requires Human Decision:** NO (needs authorization to edit outside
   `.engineering/`).
 
+<a id="eng-find-032"></a>
+## ENG-FIND-032 — No route for the Engineering Assurance review of an R4 proposal
+
+- **Area:** Governance
+- **Classification:** INCONSISTENT
+- **Status:** RESOLVED
+  - **Engineering Owner decision (2026-12-07, PLATFORM-01 decision §7):**
+    the route is made explicit: Engineering Manager → Engineering Owner (R4
+    approach decision) → Engineering Assurance (proposal review) →
+    Engineering Manager (`READY`) → Platform / Release Engineer, unless
+    Engineering Assurance returns a blocking verdict. The correction must
+    not expand the scope of PLATFORM-01.
+  - **Resolution:** WORKFLOW §1 shows the R4 path before Implementation,
+    and §2 and §7 name the proposal review. HANDOFF_PROTOCOL §4 replaces the
+    single `READY` row with routes for R0–R3, the R4 escalation, the
+    proposal review and its verdicts, and says what the review takes as
+    input. RISK_MATRIX R4 places the proposal review after the Owner's
+    approach decision. The Engineering Manager and Engineering Assurance
+    roles follow the same route. GOVERNANCE §13 records the decision. The
+    route applies to every R4 task, not only to the implementer of
+    PLATFORM-01; no state was added (`IN REVIEW` covers the review).
+  - **Evidence:** [WORKFLOW.md §1](WORKFLOW.md#1-flow),
+    [HANDOFF_PROTOCOL.md §4](HANDOFF_PROTOCOL.md#4-routing),
+    [RISK_MATRIX.md R4](RISK_MATRIX.md#r4--architectural),
+    [engineering-manager.md §7](../agents/engineering-manager.md#7-execution--implementation-protocol),
+    [engineering-assurance.md §3, §12](../agents/engineering-assurance.md#12-handoff--output-contract),
+    [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log).
+  - **Date:** 2026-12-07
+- **Evidence:** RISK_MATRIX R4 required "Engineering Assurance: yes, on the
+  proposal and on the implementation", and engineering-assurance.md §3 said
+  the same. HANDOFF_PROTOCOL §4 routed the Engineering Manager straight to
+  the implementer (`READY`), and WORKFLOW §1 placed Engineering Assurance
+  only after Quality Engineering. Found by Golden Path #1 (PLATFORM-01, CI
+  quality gates), the first R4 task run through the workflow.
+- **Impact:** an Engineering Manager following the routing table would send
+  an R4 task to implementation without the proposal review the Risk Matrix
+  requires.
+- **Recommendation:** make the proposal review a stage of the R4 path and
+  give it routes for each verdict.
+- **Requires Human Decision:** YES (management rule; Engineering Owner
+  decision of 2026-12-07).
+
+<a id="eng-find-033"></a>
+## ENG-FIND-033 — `composer test` runs under Composer's 300 s process timeout; the suite takes about 248 s
+
+- **Area:** Quality / Tooling
+- **Classification:** TECH-DEBT
+- **Status:** OPEN
+- **Evidence:** `composer config process-timeout` → `300` (Composer
+  default). `composer.json` script `test` is `pest`, with no
+  `Composer\Config::disableProcessTimeout` (only `dev` has it).
+  [QUALITY_GATES.md](QUALITY_GATES.md): 973 tests in about 248 s locally.
+  Found while framing PLATFORM-01 (2026-12-07); confirmed by the
+  Engineering Assurance proposal review.
+- **Impact:** when the suite passes 300 s on a machine, `composer test` is
+  killed and reports a failure that is not a test failure. A false red,
+  never a false pass. The PLATFORM-01 CI sets `COMPOSER_PROCESS_TIMEOUT=0`
+  in its own environment, so this finding concerns local runs.
+- **Recommendation:** the Engineering Owner decides whether the `test`
+  script disables the timeout (as `dev` does) or whether local runs set the
+  variable. Changing `composer.json` scripts touches a gate's command
+  ([GOVERNANCE.md §6.4](GOVERNANCE.md#64-quality-gates)), so it is not done
+  inside PLATFORM-01.
+- **Requires Human Decision:** YES (gate command, ENG-002).
+
+<a id="eng-find-034"></a>
+## ENG-FIND-034 — Production PostgreSQL version is not documented
+
+- **Area:** Operations / Database
+- **Classification:** UNKNOWN
+- **Status:** OPEN
+- **Evidence:** local `napi_test` runs PostgreSQL 17.2 (`SELECT version()`,
+  2026-12-07). Production uses an external PostgreSQL
+  (`docs/deployment-portainer.md`) whose version is written nowhere in the
+  repository. The Engineering Owner decision of 2026-12-07 (PLATFORM-01 §1)
+  approved `postgres:17` for CI as the local test baseline and forbade
+  claiming production parity until the production version is independently
+  confirmed.
+- **Impact:** CI and local tests may run on a different major version from
+  production. Behavior that differs between versions would pass the gates
+  and fail in production.
+- **Recommendation:** the Engineering Owner confirms the production version
+  and it is recorded with the production topology (ENG-FIND-023). If it
+  differs from 17, the CI image follows production.
+- **Requires Human Decision:** NO (a fact to confirm; only the Owner has
+  production access).
+
+<a id="eng-find-035"></a>
+## ENG-FIND-035 — Production image builds with an unmaintained Composer line and a PHP patch behind a security release
+
+- **Area:** Operations / Supply chain
+- **Classification:** TECH-DEBT
+- **Status:** OPEN
+- **Evidence:** `Dockerfile`: `FROM composer:2.8 AS composer` (a floating
+  tag of the 2.8 line) and `php:8.4.27-apache-bookworm`.
+  getcomposer.org/versions, checked 2026-12-07 by Security Assurance in the
+  PLATFORM-01 review: the maintained lines are 2.11.x and 2.2 LTS. Public
+  advisories fixed only after 2.8.12 include high-severity ones (e.g.
+  GHSA-f9f8-rm49-7jv2 / CVE-2026-45793, GHSA-374h-4mh9-7rpm). php.net:
+  PHP 8.4.28 (2026-11-19) is marked as a security release. The PLATFORM-01
+  CI uses the same versions by Owner decision (2026-12-07, item 1), which
+  keeps parity with production.
+- **Impact:** the production build runs Composer from an unmaintained line,
+  and the runtime PHP lacks the fixes of 8.4.28. Which of those fixes
+  affect this application was not assessed. Composer runs only at build
+  time, with `composer.lock` as input.
+- **Recommendation:** the Engineering Owner decides on one coordinated
+  update of the production Dockerfile and the CI: Composer to a maintained
+  line, and PHP 8.4.28 or later in both, keeping parity. Do this before any
+  token is given to Composer. A Dockerfile change is R3 (RISK_MATRIX), and
+  changing the versions pinned in ADR-0016 needs an amendment once it is
+  Accepted. Out of PLATFORM-01 scope (Owner decision of 2026-12-07,
+  item 10).
+- **Requires Human Decision:** YES (production image, ADR-0016 values).
+
 ---
 
 ## ADR candidates
@@ -767,7 +932,7 @@ Original list (bootstrap audit), with the outcome of 2026-12-06:
 
 1. ~~Version `.engineering/` or define another trusted location (ENG-FIND-013).~~ Decided: versioned.
 2. ~~Approve the document precedence and write down working agreements (ENG-FIND-020).~~ Decided: Governance §2, §10.
-3. Define independent review / JUDGE (ENG-FIND-014) and CI (ENG-FIND-001). Review is defined; **CI is still open**.
+3. Define independent review / JUDGE (ENG-FIND-014) and CI (ENG-FIND-001). Review is defined. CI decided by the Engineering Owner on 2026-12-07 (PLATFORM-01, ADR-0016) and implemented as AUTOMATED; **ENG-FIND-001 stays open** until the required check and the evidence of its Status exist.
 4. Decide the production migration process (ENG-FIND-002, ENG-FIND-003). Immutability is decided; the release step is a direction, **not implemented**.
 5. Confirm the credential questions in ENG-FIND-016. **Open.**
 6. ~~Decide the ADR lifecycle (ENG-FIND-026).~~ Decided: Governance §6.2.
@@ -777,3 +942,5 @@ ENG-FIND-027 (version the entrypoints) was decided and resolved the same day.
 ENG-FIND-028 was resolved by the constitutional amendment of Agent System V1
 (same day). Open governance question added by that work: ENG-FIND-030,
 resolved by Engineering Owner decision the same day (Governance §2.3, §6.5).
+Golden Path #1 (2026-12-07) found ENG-FIND-032, resolved by Engineering
+Owner decision the same day (WORKFLOW §1, HANDOFF_PROTOCOL §4).

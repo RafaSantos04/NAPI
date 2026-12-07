@@ -107,7 +107,9 @@
   validation; recovery or rollback strategy for destructive operations.
 - **Human approval:** **implementation MUST pause until an explicit
   Engineering Owner decision.** Approval again before merge.
-- **Engineering Assurance:** yes, on the proposal and on the implementation.
+- **Engineering Assurance:** yes, on the proposal (after the Engineering
+  Owner's approach decision, before implementation;
+  [WORKFLOW.md §1](WORKFLOW.md#1-flow)) and on the implementation.
 - **Security Assurance:** yes.
 
 ## 3. Summary
@@ -121,14 +123,21 @@
 | R4 Architectural | before implementation and before merge | yes | yes | APPROVAL REQUIRED (pause) |
 
 Quality gates (`composer test`, `composer lint`, `composer analyse`) apply to
-every level that changes PHP. They are REQUIRED, not ENFORCED, until CI
-exists ([QUALITY_GATES.md](QUALITY_GATES.md), ENG-FIND-001). An
-implementer's own run is evidence, not independent verification.
+every level that changes PHP. They are REQUIRED and AUTOMATED: CI runs them
+on every pull request to `main` and every push to `main`
+([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)).
+They are not ENFORCED until the CI check `Quality gates` is a required
+status check of `main` ([QUALITY_GATES.md](QUALITY_GATES.md), ENG-FIND-001),
+and then within the limit in
+[ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact).
+An implementer's own run is evidence, not independent verification.
 
 ## 4. Known limits of this version
 
-- No CI and no protected branch, so "before merge" depends on the Engineering
-  Owner running the integration ([WORKFLOW.md §4](WORKFLOW.md#4-integration)).
+- CI runs the gates, but until `Quality gates` is a required status check of
+  `main` nothing blocks a merge with a red check, so "before merge" depends
+  on the Engineering Owner running the integration
+  ([WORKFLOW.md §4](WORKFLOW.md#4-integration), ENG-FIND-001).
 - Production applies migrations at container start (ENG-FIND-002): an R3
   migration reaches production at the next restart after integration.
 - The assurance functions are assigned to the roles
