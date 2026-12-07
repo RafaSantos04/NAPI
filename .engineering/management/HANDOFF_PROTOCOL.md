@@ -1,6 +1,7 @@
 # NAPI — Handoff Protocol
 
-> Version 1, 2026-12-06. The contract for passing work from one role to the
+> Version 1, 2026-12-06; amended 2026-12-07 with the R4 proposal review
+> routes (§4, ENG-FIND-032). The contract for passing work from one role to the
 > next. Authority: Level 7 ([GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)),
 > subordinate to the [Constitution](../constitution/ENGINEERING_CONSTITUTION.md).
 > It formalizes the hand-off package of [WORKFLOW.md §3](WORKFLOW.md#3-hand-off-package).
@@ -110,7 +111,11 @@ Requested Action
 
 | From | Verdict or event | To |
 |---|---|---|
-| Engineering Manager | task framed and classified (`READY`) | Backend Engineer or Platform / Release Engineer |
+| Engineering Manager | task framed and classified R0–R3 (`READY`) | Backend Engineer or Platform / Release Engineer |
+| Engineering Manager | task framed and classified R4 (`BLOCKED — DECISION REQUIRED`) | Engineering Owner, with the escalation report: approach decision |
+| Engineering Manager | R4 approach approved by the Engineering Owner (`IN REVIEW`) | Engineering Assurance: proposal review |
+| Engineering Assurance, R4 proposal review | PASS, or PASS WITH NOTES that needs no new Owner decision | Engineering Manager, who sets `READY` and routes to the implementer |
+| Engineering Assurance, R4 proposal review | CHANGES REQUESTED | Engineering Manager, who revises the proposal inside the approved decision, then Engineering Assurance again; a revision that changes the approved approach goes to the Engineering Owner |
 | Implementer | delivery (`IN REVIEW`) | Quality Engineer |
 | Quality Engineer | CHANGES REQUESTED | the implementer |
 | Quality Engineer | PASS / PASS WITH NOTES, R2–R4 | Engineering Assurance |
@@ -121,6 +126,11 @@ Requested Action
 | Security Assurance | PASS / PASS WITH NOTES | Engineering Manager |
 | Any role | BLOCKED — DECISION REQUIRED verdict, or an APPROVAL REQUIRED escalation raised during the work | Engineering Manager, who sets `BLOCKED — DECISION REQUIRED` and escalates to the Engineering Owner |
 | Engineering Manager | all required verdicts collected | Engineering Owner (final handoff with the grouped commit commands) |
+
+The R4 proposal review takes as input the Owner decision, quoted, the
+framing handoff and the repository; there is no diff yet. It does not
+replace the Engineering Assurance review of the implementation
+([RISK_MATRIX.md R4](RISK_MATRIX.md#r4--architectural)).
 
 The loops follow [WORKFLOW.md §5](WORKFLOW.md#5-failure-loops). They need no
 human while the expected behavior is defined, no business rule is invented
