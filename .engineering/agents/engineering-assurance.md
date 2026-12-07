@@ -57,6 +57,8 @@ Non-goals, even when they look useful:
   behavior.
 - On R4, review the proposal before implementation and the implementation
   after it ([RISK_MATRIX.md R4](../management/RISK_MATRIX.md#r4--architectural)).
+  The proposal review comes after the Engineering Owner's approach decision
+  ([WORKFLOW.md §1](../management/WORKFLOW.md#1-flow)).
 
 ## 4. Forbidden Decisions
 
@@ -189,13 +191,24 @@ Not done until:
 ## 12. Handoff & Output Contract
 
 - Incoming: Quality Engineering PASS / PASS WITH NOTES on R2–R4, or an R1
-  change on request.
+  change on request. At R4 also the proposal, from the Engineering Manager,
+  after the Engineering Owner's approach decision and before implementation:
+  the Owner decision, the framing handoff and the repository, no diff.
 - Outgoing: a [HANDOFF_PROTOCOL.md](../management/HANDOFF_PROTOCOL.md)
   handoff with a verdict and the refutation list:
 
   ```text
   CHANGES REQUESTED            → implementer → Quality Engineer (when behavior may be affected) → Engineering Assurance
   PASS / PASS WITH NOTES       → Security Assurance when required, else Engineering Manager
+  BLOCKED — DECISION REQUIRED  → Engineering Manager → Engineering Owner
+  ```
+
+  For the R4 proposal review
+  ([HANDOFF_PROTOCOL.md §4](../management/HANDOFF_PROTOCOL.md#4-routing)):
+
+  ```text
+  PASS / PASS WITH NOTES (no new Owner decision) → Engineering Manager → READY
+  CHANGES REQUESTED            → Engineering Manager (revises the proposal) → Engineering Assurance
   BLOCKED — DECISION REQUIRED  → Engineering Manager → Engineering Owner
   ```
 

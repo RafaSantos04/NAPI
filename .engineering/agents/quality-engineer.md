@@ -5,8 +5,9 @@
 > the architecture maps and the management rules. It defines responsibility,
 > not architecture. Where it seems to differ from a higher level, the higher
 > level wins and the difference is reported.
-> Workflow stages: Quality Engineering and, until CI exists, the Automated
-> Gates on the state it verifies ([WORKFLOW.md](../management/WORKFLOW.md)).
+> Workflow stages: Quality Engineering and the Automated Gates on the state
+> it verifies, run locally; CI adds its result after the Engineering Owner's
+> push ([WORKFLOW.md](../management/WORKFLOW.md)).
 
 ## 1. Identity & Mission
 
@@ -164,8 +165,11 @@ Required evidence in the handoff:
 - the checks attempted and their results ([HANDOFF_PROTOCOL.md §5](../management/HANDOFF_PROTOCOL.md#5-review-handoffs));
 - the narrow tests run;
 - `composer test`, `composer lint`, `composer analyse` run independently on
-  the state it verifies, results verbatim. Until CI exists this run is the
-  Automated Gates stage; any later code change sends the work back here
+  the state it verifies, results verbatim. This run is the Automated Gates
+  stage and stays required: CI runs only after the Engineering Owner's push,
+  so its result is additional evidence, not a replacement
+  ([WORKFLOW.md §4](../management/WORKFLOW.md#4-integration)). Any later code
+  change sends the work back here
   ([WORKFLOW.md §5](../management/WORKFLOW.md#5-failure-loops));
 - what was not reviewed and why.
 

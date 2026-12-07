@@ -4,7 +4,10 @@
 > and records the Engineering Owner's decisions of that day (§13). Updated
 > the same day for the Constitution amendment of §4 and Agent System V1, and
 > for the Owner decisions on *Proposed* ADRs, partial implementation and
-> P4-T03 (§2.3, §6.5, §13; ENG-FIND-030, ENG-FIND-031).
+> P4-T03 (§2.3, §6.5, §13; ENG-FIND-030, ENG-FIND-031). Updated on
+> 2026-12-07 for the R4 proposal review route (§13; ENG-FIND-032).
+> Updated the same day for PLATFORM-01, the CI of the quality gates and the
+> integration model (§8, §10, §13, §14; ADR-0016, ENG-FIND-001).
 > Authority: Level 7 (§2), subordinate to the
 > [Constitution](../constitution/ENGINEERING_CONSTITUTION.md). The decisions
 > in §13 are explicit human decisions (Level 1); this file is only where they
@@ -343,9 +346,14 @@ or BLOCKED verdict.
 
 - `composer test`, `composer lint` and `composer analyse` are mandatory
   before a code task is declared complete ([QUALITY_GATES.md](QUALITY_GATES.md)).
-- Their status is **REQUIRED**, not ENFORCED: nothing runs them automatically.
+- Their status is **REQUIRED** and **AUTOMATED**, not ENFORCED: CI runs them
+  on every pull request to `main` and every push to `main`
+  ([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)).
   **An agent-reported test success is evidence, not independent
-  enforcement.** They become ENFORCED only when CI exists (ENG-FIND-001).
+  enforcement.** They become ENFORCED only when the CI check
+  `Quality gates` is a required status check of `main`, configured by the
+  Engineering Owner (ENG-FIND-001), within the limit in
+  [ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact).
 - **Code coverage percentage is not a blocking gate** (decision 2026-12-06).
   No threshold, no coverage driver, no new dependency. Behavioral tests and
   mutation checks remain the relevant evidence; coverage may later be added as
@@ -377,7 +385,7 @@ and date.
 
 | Agreement | Source |
 |---|---|
-| Agents do not commit or push. They hand over grouped `git add … && git commit -m "…"` commands; the Engineering Owner runs them | Standing instruction of the Engineering Owner to AI assistants, written here on 2026-12-06 |
+| Agents do not commit, push, merge or change branch protection. They hand over grouped `git add … && git commit -m "…"` commands, run on a task branch; the Engineering Owner runs them, pushes the branch, opens the pull request to `main` and merges it ([WORKFLOW.md §4](WORKFLOW.md#4-integration)) | Standing instruction of the Engineering Owner to AI assistants, written here on 2026-12-06; integration model: Engineering Owner decision of 2026-12-07 (§13) |
 | Tasks are tracked on the NAPI Trello board ("quadro", "card"); Linear does not hold this project | Standing instruction of the Engineering Owner; phase reports |
 | No credential literals in tests: use `UserFactory::password()`, `UserSeeder::DEMO_PASSWORD` or `Str::password()` | `tests/Unit/TestCredentialsTest.php` enforces it |
 | `docs/` is written in Portuguese; `.engineering/` in English | CONVENTION |
@@ -449,9 +457,12 @@ Explicit Engineering Owner decisions (Level 1) recorded in this file.
 | 2026-12-06 | Internal code prepared for a future dependency may exist only when it is not externally reachable and violates no approved invariant; no improvised flags, incomplete endpoints, bypasses, temporary public behavior or invented rules | §6.5; ENG-FIND-030 |
 | 2026-12-06 | P4-T03 may implement the structural transitions and invariants of its approved scope without anticipating P4-T06 (scope hash) and P4-T07 (checklist). `start` and `complete` must not become externally reachable while their mandatory preconditions that depend on P4-T06 and P4-T07 are not integrated, so P4-T04 does not expose them before that. ADR-0015 stays *Proposed*; this decision does not confirm its other items | [DOMAIN_MODEL.md §3.5](../architecture/DOMAIN_MODEL.md#35-assessments-in-progress); ENG-FIND-030 |
 | 2026-12-06 | `CLAUDE.md` and `AGENTS.md` say that the agent roles are defined in `.engineering/agents/` | §1; ENG-FIND-031 |
+| 2026-12-07 | R4 route before implementation: Engineering Manager → Engineering Owner (approach decision) → Engineering Assurance (proposal review) → Engineering Manager (`READY`) → implementer, unless the review returns a blocking verdict. The Owner's text named the Platform / Release Engineer (PLATFORM-01); the route applies to every R4 task because RISK_MATRIX R4 requires the proposal review for all of them. Not a scope change of any task | [WORKFLOW.md §1](WORKFLOW.md#1-flow), [HANDOFF_PROTOCOL.md §4](HANDOFF_PROTOCOL.md#4-routing); ENG-FIND-032 |
+| 2026-12-07 | PLATFORM-01: GitHub Actions CI (Option A). One workflow runs `composer lint` → `composer analyse` → `composer test`, fail-fast, on `php:8.4.27-cli-bookworm` with Composer 2.8 (checksum verified) and an ephemeral `postgres:17`, on pull requests to `main` and pushes to `main`; `permissions: contents: read`, no secrets, no `pull_request_target`; no production PostgreSQL parity claim. V1 runs only these three gates. Integration model: task branch → Engineering Owner push → pull request → CI → required check → Engineering Owner merge; agents still do not push, merge or change branch protection. The gates are ENFORCED only with the required check; ENG-FIND-001 is resolved only by the four criteria in its Status. ADR-0016 records the decision and becomes *Accepted* by Owner approval before merge. Out of scope: ENG-FIND-002, production migrations, `db:seed --force`, deploy and release automation | [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md); §8, §10; [WORKFLOW.md §4](WORKFLOW.md#4-integration); [QUALITY_GATES.md](QUALITY_GATES.md); ENG-FIND-001 |
 
 ## 14. Open governance questions
 
 Tracked in [ENGINEERING_FINDINGS.md](ENGINEERING_FINDINGS.md) with
 "Requires Human Decision: YES". Most relevant to agent autonomy:
-ENG-FIND-001 (no CI) and ENG-FIND-002 (migrations at container start).
+ENG-FIND-001 (CI runs the gates but is not ENFORCED until its check is
+required on `main`) and ENG-FIND-002 (migrations at container start).

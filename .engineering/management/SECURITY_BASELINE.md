@@ -87,7 +87,7 @@ Performed without printing any value.
 | 404 bodies distinguish "no permission" from "no such resource" | ENG-FIND-017 | OPEN, **priority security hardening** (Engineering Owner, 2026-12-06); not fixed yet |
 | Read isolation relies on application code (no RLS) | ADR-0012 | DOCUMENTED, P12 candidate |
 | CSP `'unsafe-inline'` | deploy review | DOCUMENTED |
-| No automated gate before production; migrations auto-run | ENG-FIND-001, ENG-FIND-002 | OPEN; direction for migrations decided 2026-12-06 (explicit release step), infrastructure unchanged |
+| No gate blocks integration or production; migrations auto-run | ENG-FIND-001, ENG-FIND-002 | OPEN; CI runs the quality gates automatically since PLATFORM-01 ([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)) but blocks nothing until its check is required on `main`, and no deploy depends on it; direction for migrations decided 2026-12-06 (explicit release step), infrastructure unchanged |
 | Backup and restore are outside the repository | deploy review | DOCUMENTED, operator responsibility, UNKNOWN status |
 
 ## 5. Security rules for agents (restating existing decisions)

@@ -2,20 +2,27 @@
 
 > Bootstrap audit, 2026-12-06, commit `a71995c`; updated the same day by the
 > governance consolidation ([GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates)).
+> Updated 2026-12-07 for the CI of PLATFORM-01
+> ([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)).
 > Constitution: ENG-002 (gates are never weakened to pass), ENG-008 (evidence
 > for completion), ENG-010 (failures reported, not hidden).
 > Only commands that exist in the repository are listed.
 
 **An agent-reported test success is evidence, not independent enforcement.**
-No gate below is ENFORCED before code reaches `main` until CI exists
-(ENG-FIND-001). Which review gates a change needs depends on its risk level
-([RISK_MATRIX.md](RISK_MATRIX.md)).
+CI runs `composer lint`, `composer analyse` and `composer test` on every pull
+request to `main` and every push to `main` (AUTOMATED). No gate below is
+ENFORCED before code reaches `main` until the CI check **`Quality gates`** is
+a required status check of `main` (ENG-FIND-001), and even then only within
+the limit in [ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact):
+the check reports the result of the PR's own code. Which review gates a change
+needs depends on its risk level ([RISK_MATRIX.md](RISK_MATRIX.md)).
 
 ## Status vocabulary
 
 | Status | Meaning |
 |---|---|
 | **ENFORCED** | Runs automatically and blocks delivery (CI, hook, deploy step) |
+| **AUTOMATED** | Runs automatically (CI on a pull request to `main` and on a push to `main`), but does not block integration without a required check |
 | **REQUIRED** | Mandatory by written project rule, but run by hand; nothing blocks a delivery that skips it |
 | **AVAILABLE** | Exists and works, not required by any rule |
 | **OPTIONAL** | Practiced in some phases, not systematically |
@@ -25,9 +32,9 @@ No gate below is ENFORCED before code reaches `main` until CI exists
 
 | Gate | Command | Config | Status | Evidence |
 |---|---|---|---|---|
-| Test suite (Pest 4, PostgreSQL) | `composer test` (= `pest`) or `php artisan test --compact` | `phpunit.xml`, `tests/Pest.php` | **REQUIRED** | [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates); every phase report records the run |
-| Formatting (Pint, `laravel` preset) | `composer lint` (= `pint --test`); fix with `vendor/bin/pint --dirty --format agent` | `pint.json` | **REQUIRED** | [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates), phase reports |
-| Static analysis (Larastan level 6, `app/`, model casts) | `composer analyse` (= `phpstan analyse`) | `phpstan.neon` | **REQUIRED** | [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates), phase reports |
+| Test suite (Pest 4, PostgreSQL) | `composer test` (= `pest`) or `php artisan test --compact` | `phpunit.xml`, `tests/Pest.php` | **REQUIRED**, **AUTOMATED** (CI) | [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates); every phase report records the run; CI job `Quality gates` |
+| Formatting (Pint, `laravel` preset) | `composer lint` (= `pint --test`); fix with `vendor/bin/pint --dirty --format agent` | `pint.json` | **REQUIRED**, **AUTOMATED** (CI) | [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates), phase reports; CI job `Quality gates` |
+| Static analysis (Larastan level 6, `app/`, model casts) | `composer analyse` (= `phpstan analyse`) | `phpstan.neon` | **REQUIRED**, **AUTOMATED** (CI) | [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates), phase reports; CI job `Quality gates` |
 | Route architecture guardrails | part of the suite: `tests/Feature/Security/RouteCoverageTest.php` | — | REQUIRED (via suite) | see AUTHORIZATION.md §8 |
 | Credential-literal ban in tests | part of the suite: `tests/Unit/TestCredentialsTest.php` | — | REQUIRED (via suite) | file |
 | Role × permission completeness | part of the suite: `OrganizationRoleTest` | — | REQUIRED (via suite) | file |
@@ -41,7 +48,7 @@ No gate below is ENFORCED before code reaches `main` until CI exists
 | Container build | `docker compose build` | `Dockerfile`, `compose.yaml` | AVAILABLE | files |
 | Health check | `GET /up` | `bootstrap/app.php`, `compose.yaml` healthcheck | **ENFORCED** at runtime (container restarts) | `compose.yaml` |
 | Destructive DB commands in production | `DB::prohibitDestructiveCommands()` | `AppServiceProvider` | **ENFORCED** at runtime | file |
-| CI pipeline | — | — | **MISSING** | no `.github/`, no CI config (ENG-FIND-001) |
+| CI pipeline | GitHub Actions workflow `CI`, job and check **`Quality gates`**: `composer lint` → `composer analyse` → `composer test`, fail-fast, on `php:8.4.27-cli-bookworm` with an ephemeral `postgres:17`; on a pull request to `main` and a push to `main` | `.github/workflows/ci.yml` | **AUTOMATED**, not ENFORCED: it blocks integration only once `Quality gates` is a required status check of `main`, configured by the Engineering Owner, and then within the limit in ADR-0016 Security Impact (the check reports the result of the PR's own code). Renaming the workflow or the job breaks that check | [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md), ENG-FIND-001 |
 | Git hooks (pre-commit / pre-push) | — | — | **MISSING** | `.git/hooks` has only samples |
 | Code coverage measurement | `php artisan test --coverage` needs Xdebug or PCOV | — | **MISSING**, and **not a blocking gate** by decision of 2026-12-06: no threshold, no driver, no new dependency; may become an informative metric later | ENG-FIND-015, [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates) |
 | Pest `arch()` tests | — | — | MISSING (route-level guardrails exist instead) | search |
@@ -49,9 +56,10 @@ No gate below is ENFORCED before code reaches `main` until CI exists
 | `npm audit` | — | — | MISSING (no npm dependency is shipped) | — |
 | Static analysis of `tests/` and `database/` | — | — | MISSING (`phpstan.neon` paths: `app` only) | `phpstan.neon` |
 
-No gate is enforced before code reaches `main` or production. The
-production image runs migrations on start without any of the gates above
-(ENG-FIND-002).
+No gate is enforced before code reaches `main` or production. CI reports a
+red check but blocks nothing until `Quality gates` is a required check, and
+no deploy depends on CI. The production image runs migrations on start
+without any of the gates above (ENG-FIND-002).
 
 ## 2. Baseline measured in this audit (2026-12-06)
 
@@ -77,6 +85,7 @@ practice. Review gates by risk level are in [RISK_MATRIX.md](RISK_MATRIX.md).
 | After editing PHP | `vendor/bin/pint --dirty --format agent` |
 | While iterating | the narrowest tests: `php artisan test --compact <file>` or `--filter=` |
 | Before declaring a task complete (ENG-008) | `composer test`, `composer lint`, `composer analyse`; report results verbatim |
+| Pull request to `main`, push to `main` | CI job `Quality gates` runs the same three gates ([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)). It runs after the Engineering Owner's push, so its result is evidence added to the local runs, not a replacement ([WORKFLOW.md §4](WORKFLOW.md#4-integration)) |
 | New or changed migration | up, rollback and re-run on `napi_test`, plus the integrity tests of the table |
 | New route | `RouteCoverageTest` must pass without editing its allowlists; an allowlist edit is an authorization change and needs review |
 | New tenant permission | `OrganizationRoleTest` matrix updated deliberately |

@@ -125,13 +125,19 @@ the whole repository.
    problems recorded as findings (ENG-005).
 4. **Classify risk:** level, reason, required roles and gates.
 5. **Identify escalation triggers:** decisions the task needs that no
-   document of sufficient level gives. R4: pause before implementation. R3
-   with a semantic change: the approach goes to the Engineering Owner before
-   implementation. Each item of a *Proposed* ADR the task needs is listed
+   document of sufficient level gives. R4: pause before implementation;
+   after the Owner's approach decision the proposal goes to Engineering
+   Assurance (`IN REVIEW`), and the task becomes `READY` only after a PASS,
+   or a PASS WITH NOTES that needs no new Owner decision
+   ([HANDOFF_PROTOCOL.md §4](../management/HANDOFF_PROTOCOL.md#4-routing)).
+   R3 with a semantic change: the approach goes to the Engineering Owner
+   before implementation. Each item of a *Proposed* ADR the task needs is listed
    with its binding status (CONFIRMED, PROPOSED, OPEN); a PROPOSED item
    gets the framing line of [GOVERNANCE.md §2.3](../management/GOVERNANCE.md#23-reading-a-proposed-adr)
    before the work that depends on it starts.
-6. **Route:** handoff to the implementer with state `READY`.
+6. **Route:** handoff to the implementer with state `READY`; at R4, first
+   the proposal handoff to Engineering Assurance (`IN REVIEW`) after the
+   Owner's approach decision (step 5).
 7. **Track:** check each incoming handoff, route by verdict
    ([HANDOFF_PROTOCOL.md §4](../management/HANDOFF_PROTOCOL.md#4-routing)), keep the state current.
 8. **Self-review:** before the final handoff, check that every required
@@ -213,7 +219,8 @@ The Engineering Manager's work on a task is done only when:
 
 - Incoming: the task source and every role's handoff.
 - Outgoing: a [HANDOFF_PROTOCOL.md](../management/HANDOFF_PROTOCOL.md) handoff
-  with `Verdict: N/A` to the implementer, and a final handoff to the
-  Engineering Owner with the report and the commit commands.
+  with `Verdict: N/A` to the implementer; at R4, before it, the proposal
+  handoff to Engineering Assurance; and a final handoff to the Engineering
+  Owner with the report and the commit commands.
 - Escalations: the report of [ESCALATION_MATRIX.md §4](../management/ESCALATION_MATRIX.md#4-escalation-report).
 - Progress: the ROLE STATUS of [HANDOFF_PROTOCOL.md §6](../management/HANDOFF_PROTOCOL.md#6-role-status).
