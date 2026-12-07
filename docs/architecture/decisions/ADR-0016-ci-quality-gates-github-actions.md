@@ -4,22 +4,17 @@
 
 ## Status
 
-Proposed (PLATFORM-01, 2026-12-07). Passa a **Accepted por aprovação
-explícita do Engineering Owner antes do merge**, depois que a Engineering
-Assurance conferir este texto item a item na revisão da implementação, como
-no ADR-0014 e no ADR-0015.
+Accepted (PLATFORM-01, 2026-12-07). Engineering Owner: Rafael, 2026-12-07.
+Proposto no PLATFORM-01 com a decisão do Engineering Owner de 2026-12-07;
+a decisão 8 foi atualizada pelas notas finais do mesmo dia. Conferido item
+a item pela Engineering Assurance e revisado pela Security Assurance antes
+do merge.
 
-A autoridade da implementação é a **decisão do Engineering Owner de
-2026-12-07** (Nível 1,
-[GOVERNANCE.md §2](../../../.engineering/management/GOVERNANCE.md#2-authority-hierarchy)),
-não este ADR. O ADR registra essa decisão e não acrescenta decisão nova:
-
-- as [decisões confirmadas](#decisões-confirmadas) são do Owner e valem como
-  CONFIRMED ([GOVERNANCE.md §2.3](../../../.engineering/management/GOVERNANCE.md#23-reading-a-proposed-adr));
+- as [decisões confirmadas](#decisões-confirmadas) e o N5 do
+  [Security Impact](#security-impact) são decisões do Owner;
 - os [detalhes de implementação](#detalhes-de-implementação) são escolhas
-  que a decisão deixou ao implementador e que a revisão da proposta pela
-  Engineering Assurance (PASS WITH NOTES, notas N1–N8) pediu que fossem
-  escritas. Não são decisões do Owner; a revisão da implementação as confere.
+  que a decisão deixou ao implementador, pedidas pela revisão da proposta
+  (notas N1–N8); não são decisões do Owner.
 
 ## Context
 
@@ -49,7 +44,7 @@ Um workflow, `.github/workflows/ci.yml`, com um job:
 | Check exigido no `main` | **`Quality gates`** (na PR aparece como `CI / Quality gates (pull_request)`) |
 | Gatilhos | `pull_request` com destino `main`; `push` no `main`. Nunca `pull_request_target` |
 | Permissões | `permissions: contents: read`; nenhum secret |
-| Runner | `ubuntu-24.04`, com o job no container `php:8.4.27-cli-bookworm` |
+| Runner | `ubuntu-24.04`, hospedado pelo GitHub (ver [Security Impact](#security-impact), N5), com o job no container `php:8.4.27-cli-bookworm` |
 | Banco | serviço `postgres:17`, `POSTGRES_DB=napi_test`, `POSTGRES_HOST_AUTH_METHOD=trust`, health check `pg_isready`, host `postgres` |
 | Ambiente do job | `DB_HOST=postgres`, `DB_PORT=5432`, `DB_USERNAME=postgres`, `DB_PASSWORD=""`, `COMPOSER_PROCESS_TIMEOUT=0`, `COMPOSER_ALLOW_SUPERUSER=1` |
 | Limite | `timeout-minutes: 30` |
@@ -90,7 +85,7 @@ vinculam este ADR:
 | 5 | Modelo de integração: branch da tarefa → push pelo Engineering Owner → Pull Request → CI → check exigido → merge pelo Engineering Owner → `main`. Agentes continuam sem push, sem merge e sem alterar a proteção de branch; entregam comandos e evidências. Depois da primeira execução bem-sucedida, o Owner configura o check como exigido no `main`, se a conta permitir. Se não for possível, a CI fica AUTOMATED, não ENFORCED, e o ENG-FIND-001 continua OPEN |
 | 6 | Provedor e arquitetura da CI são decisão arquitetural R4; este registro não pode ficar Proposed indefinidamente e passa a Accepted pelo processo de ADR do repositório antes de ser tratado como autoridade de implementação. A Engineering Assurance revisa o ADR e a arquitetura propostos antes da implementação: com PASS, ou PASS WITH NOTES sem nova decisão do Owner, segue-se com a abordagem aprovada; com CHANGES REQUESTED ou BLOCKED — DECISION REQUIRED, o trabalho volta conforme a Governança e é escalado ao Owner quando uma nova decisão R4 for necessária |
 | 7 | Correção de governança da rota de revisão da proposta R4 (ENG-FIND-032); registrada no [GOVERNANCE.md §13](../../../.engineering/management/GOVERNANCE.md#13-decision-log), fora desta CI |
-| 8 | O ENG-FIND-001 só é resolvido com evidência de que: (1) o workflow existe; (2) a CI real roda os gates REQUIRED com sucesso; (3) uma branch deliberadamente inválida faz a CI falhar; (4) o check da CI bloqueia a integração no `main`. Se (4) não puder ser configurado, a limitação é documentada e o finding continua OPEN |
+| 8 | Atualizada pela decisão do Engineering Owner de 2026-12-07 (notas finais; [ENG-FIND-001](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-001)). O ENG-FIND-001 só pode ser marcado RESOLVED depois que existirem as quatro evidências reais: (1) o workflow executa com sucesso; (2) a branch aprovada produz `Quality gates` verde; (3) uma branch descartável com uma violação proposital e inofensiva produz vermelho; (4) `Quality gates` configurado como check exigido para integrar no `main`. Sem (4), o ENG-FIND-001 fica OPEN e a CI é AUTOMATED, não ENFORCED |
 | 9 | Validação negativa pelo Owner, numa branch descartável com uma violação proposital e inofensiva do Pint; resultado esperado: CI vermelha; nunca no `main`; nunca mergeada |
 | 10 | Continuam fora: ENG-FIND-002; comportamento de migrations em produção; `db:seed --force`; código de produto; dependências da aplicação; topologia Docker de produção; deploy e automação de release. Nenhuma outra decisão R4 fica aprovada implicitamente |
 
@@ -121,7 +116,7 @@ abaixo são do Engineering Owner.
 
 1. **Primeira execução.** O Owner faz push da branch da tarefa e abre a PR
    para o `main`; a CI roda. O resultado é anexado à entrega antes de a
-   mudança ser considerada verificada (critério 2 da decisão 8).
+   mudança ser considerada verificada (critérios 1 e 2 da decisão 8).
 2. **Check exigido.** Depois da primeira execução verde, o Owner configura
    `Quality gates` como status check exigido do `main` (proteção de branch ou
    ruleset), se a conta permitir. Sem isso, a CI é AUTOMATED, não ENFORCED, e
@@ -130,12 +125,13 @@ abaixo são do Engineering Owner.
    `main`, então a validação negativa é uma PR para o `main` a partir de uma
    branch descartável, com uma violação proposital e inofensiva do Pint.
    Esperado: `Quality gates` vermelho no passo `composer lint`, sem rodar
-   `composer analyse` nem `composer test`. Para provar o critério 4 da
-   decisão 8, a PR vermelha precisa mostrar o merge bloqueado: rodar depois
-   de configurar o check exigido, ou repetir depois. Nunca no `main`; nunca
-   mergeada; a PR é fechada e a branch apagada.
+   `composer analyse` nem `composer test`. A PR vermelha é a evidência do
+   critério 3 da decisão 8. Para o critério 4, valem a configuração do check
+   exigido e, junto com ela, um merge mostrado como bloqueado por ele, se a
+   PR vermelha rodar depois de configurar o check, ou for repetida depois.
+   Nunca no `main`; nunca mergeada; a PR é fechada e a branch apagada.
 4. **Renomear** o workflow ou o job exige atualizar o check exigido no mesmo
-   momento (N5).
+   momento (N5 dos [detalhes de implementação](#detalhes-de-implementação)).
 5. **Reverter.** A CI não toca dados nem produção. Remover ou corrigir o
    workflow é um commit de revert proposto ao Owner
    ([platform-release-engineer.md §9](../../../.engineering/agents/platform-release-engineer.md#9-failure-handling--rollback-protocol)).
@@ -238,18 +234,20 @@ Para a Security Assurance:
   - os testes, inclusive `tests/Pest.php` e `tests/TestCase.php`: um arquivo
     de teste que só contém `<?php exit(0);` encerra a suíte com código 0
     mesmo com outro teste falhando, sem tocar em nenhum arquivo de
-    configuração (demonstrado localmente pelo Quality Engineer com PHPUnit;
-    o mecanismo é o mesmo no Pest; não foi demonstrado no GitHub);
+    configuração (reproduzido localmente pelo Quality Engineer com PHPUnit
+    12.5.33 e com Pest 4.7.8; não foi demonstrado no GitHub);
   - o código da aplicação carregado pelo `package:discover`, pelo
     `key:generate` ou pela suíte.
 
   Consequência: o check exigido informa o resultado do código da própria PR.
   Ele barra erros honestos e regressões, mas não resiste a uma PR escrita
   para derrotá-lo. Contra isso, o enforcement depende da revisão do
-  Engineering Owner de toda PR antes do merge.
+  Engineering Owner de toda PR antes do merge. O Engineering Owner aceitou
+  esse limite residual em 2026-12-07 (ENG-FIND-001).
 
-Fatos e restrições do desenho aprovado, apontados pela Security Assurance
-(N2 e N5). Não são novas decisões do Owner:
+Fatos do desenho aprovado, apontados pela Security Assurance (N2), e a regra
+do runner (N5), decidida pelo Engineering Owner em 2026-12-07. Os fatos não
+são novas decisões do Owner:
 
 - **N2 (fato).** O checkout não gravar o token não impede o código da PR de
   obter o `GITHUB_TOKEN` do job: pelo socket do Docker ou pela memória do
@@ -257,8 +255,14 @@ Fatos e restrições do desenho aprovado, apontados pela Security Assurance
   no máximo 30 minutos (`timeout-minutes`). É aceitável porque o token é só
   de leitura e o job não tem secrets. Consequência: qualquer credencial que
   um dia for adicionada a este job fica exposta ao código da PR.
-- **N5 (restrição).** Este workflow nunca passa para um runner self-hosted
-  enquanto rodar código de `pull_request`.
+- **N2 (fato, runtime).** Pelo mesmo caminho, o código da PR pode obter o
+  `ACTIONS_RUNTIME_TOKEN` do runner, que dá acesso aos serviços de artefatos
+  e de cache do GitHub Actions. Este workflow não tem consumidor deles: não
+  usa cache nem upload de artefatos.
+- **N5 (decisão do Engineering Owner, 2026-12-07).** O PLATFORM-01 usa
+  runners hospedados pelo GitHub. Passar para um runner self-hosted é uma
+  nova decisão de infraestrutura e de segurança e segue o processo R4
+  aplicável.
 
 ## Engineering Gate
 

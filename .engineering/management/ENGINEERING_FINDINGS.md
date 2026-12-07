@@ -94,15 +94,30 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     The `composer audit` of the Recommendation below is excluded from the V1
     CI as a blocking gate (Owner decision §2); it stays AVAILABLE
     ([QUALITY_GATES.md](QUALITY_GATES.md)).
-  - **Progress (2026-12-07):** criterion 1 is delivered by PLATFORM-01:
+  - **Engineering Owner decision (2026-12-07, PLATFORM-01 final notes):**
+    the documented residual limitation of the CI model (below) is
+    accepted. The resolution criteria, replacing the four above: this
+    finding may be marked RESOLVED only after all four pieces of real
+    evidence exist: (1) the GitHub Actions workflow executes successfully;
+    (2) the approved branch produces a green `Quality gates` result; (3) a
+    disposable branch with a deliberate harmless gate violation produces a
+    red result; (4) `Quality gates` is configured as a required check for
+    integration into `main`. If (4) cannot be configured, the finding stays
+    OPEN and the CI is described as AUTOMATED, not ENFORCED. When it is
+    resolved, the residual limitation stays in the security documentation
+    ([SECURITY_BASELINE.md §4](SECURITY_BASELINE.md#4-open-risks-carried-into-the-engineering-system));
+    CI is not treated as protection against a malicious change to its own
+    gate definitions.
+  - **Progress (2026-12-07):** PLATFORM-01 delivers
     `.github/workflows/ci.yml` (workflow `CI`, check `Quality gates`) and
     [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)
-    (*Proposed* until the Owner accepts it before merge). Once integrated,
-    the three gates are AUTOMATED, not ENFORCED. Criteria 2 to 4 need the
-    Engineering Owner: the first CI run after the push, the negative
-    validation on a disposable branch, and the required check on `main`
-    (ADR-0016, "Operação"). The criterion 4 evidence (a red Pint PR shown
-    blocked) does not cover a pull request written to defeat the check. A
+    (*Accepted* by the Engineering Owner on 2026-12-07). Once integrated,
+    the three gates are AUTOMATED, not ENFORCED. None of the four criteria
+    has real evidence yet; all need the Engineering Owner: the first CI run
+    after the push (1, 2), the negative validation on a disposable branch
+    (3) and the required check on `main` (4) (ADR-0016, "Operação"). The
+    evidence for criteria 3–4 (a red Pint PR, the required check and a merge
+    it blocks) does not cover a pull request written to defeat the check. A
     `pull_request` run executes the PR's own content, and any executed
     content can make `Quality gates` green without the real gates passing.
     Examples, not an exhaustive list: the workflow, and a second workflow
@@ -112,15 +127,14 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     `tests/TestCase.php`; application code loaded by artisan or the suite.
     A test file containing only `<?php exit(0);` ends the suite with exit
     code 0 while another test fails, with no configuration file touched.
-    This was demonstrated locally by the Quality Engineer with PHPUnit; the
-    mechanism is the same under Pest; it was not demonstrated on GitHub. So
-    the required check reports the result of the PR's own code: it blocks
-    honest mistakes and
-    regressions, but not a PR written to defeat it, and against that
+    This was reproduced locally by the Quality Engineer with PHPUnit 12.5.33
+    and with Pest 4.7.8; it was not demonstrated on GitHub. So the required
+    check reports the result of the PR's own code: it blocks honest mistakes
+    and regressions, but not a PR written to defeat it, and against that
     enforcement rests on the Engineering Owner's review of every PR before
-    merge (ADR-0016, "Security Impact"). Whether ENG-FIND-001 may be
-    resolved with this residual is an Engineering Owner decision; it is not
-    decided here.
+    merge (ADR-0016, "Security Impact"). The Engineering Owner accepted this
+    residual on 2026-12-07 (decision above); it is recorded in
+    [SECURITY_BASELINE.md §4](SECURITY_BASELINE.md#4-open-risks-carried-into-the-engineering-system).
 - **Evidence:** no `.github/`, no other CI configuration; `.git/hooks`
   contains only samples; `composer.json` scripts `test`, `lint`, `analyse`
   exist; `CLAUDE.md` requires them; remote is GitHub (`origin`).
@@ -932,7 +946,7 @@ Original list (bootstrap audit), with the outcome of 2026-12-06:
 
 1. ~~Version `.engineering/` or define another trusted location (ENG-FIND-013).~~ Decided: versioned.
 2. ~~Approve the document precedence and write down working agreements (ENG-FIND-020).~~ Decided: Governance §2, §10.
-3. Define independent review / JUDGE (ENG-FIND-014) and CI (ENG-FIND-001). Review is defined. CI decided by the Engineering Owner on 2026-12-07 (PLATFORM-01, ADR-0016) and implemented as AUTOMATED; **ENG-FIND-001 stays open** until the required check and the evidence of its Status exist.
+3. Define independent review / JUDGE (ENG-FIND-014) and CI (ENG-FIND-001). Review is defined. CI decided by the Engineering Owner on 2026-12-07 (PLATFORM-01, ADR-0016) and implemented as AUTOMATED; the residual limitation of the required check was accepted by the Owner the same day. **ENG-FIND-001 stays open** until the four pieces of real evidence of its Status exist.
 4. Decide the production migration process (ENG-FIND-002, ENG-FIND-003). Immutability is decided; the release step is a direction, **not implemented**.
 5. Confirm the credential questions in ENG-FIND-016. **Open.**
 6. ~~Decide the ADR lifecycle (ENG-FIND-026).~~ Decided: Governance §6.2.
