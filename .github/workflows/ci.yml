@@ -54,12 +54,16 @@ jobs:
         shell: bash
 
     steps:
+      # The image has no php.ini, so memory_limit defaults to 128M; a cold PHPStan
+      # run needs more per worker. 512M is a bound, not unlimited (ADR-0016).
       - name: Install system packages and PHP extensions
         run: |
           apt-get update
           apt-get install -y --no-install-recommends libicu-dev libpq-dev libzip-dev
           docker-php-ext-install -j"$(nproc)" intl pdo_pgsql zip
+          echo "memory_limit=512M" > "$PHP_INI_DIR/conf.d/zz-ci-memory.ini"
           php -m
+          php -r 'echo "memory_limit=", ini_get("memory_limit"), PHP_EOL;'
 
       # SHA-256 from https://getcomposer.org/download/2.8.12/composer.phar.sha256sum
       - name: Install Composer 2.8.12 (SHA-256 verified)

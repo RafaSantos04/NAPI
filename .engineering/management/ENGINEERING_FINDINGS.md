@@ -28,6 +28,9 @@
 > found by the first workflow run through the Agent System and resolved the
 > same day by an Engineering Owner decision. ENG-FIND-033, 034 and 035 were
 > recorded by the same task and stay OPEN.
+>
+> **Update 2026-12-07 (PLATFORM-01, first real CI runs):** ENG-FIND-036 and
+> 037 were recorded while fixing the first red CI runs; both stay OPEN.
 
 ## Summary
 
@@ -68,6 +71,8 @@
 | [ENG-FIND-033](#eng-find-033) | `composer test` runs under Composer's 300 s process timeout; the suite takes about 248 s | Quality / Tooling | TECH-DEBT | YES | OPEN |
 | [ENG-FIND-034](#eng-find-034) | Production PostgreSQL version is not documented | Operations / Database | UNKNOWN | NO | OPEN |
 | [ENG-FIND-035](#eng-find-035) | Production image builds with an unmaintained Composer line and a PHP patch behind a security release | Operations / Supply chain | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-036](#eng-find-036) | PLATFORM-01 pull requests were merged before `Quality gates` reported; ADR-0016 reached `main` while *Proposed* | Governance / Integration | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-037](#eng-find-037) | A cold local `composer analyse` crashes at PHP's default 128M memory limit | Quality / Tooling | TECH-DEBT | YES | OPEN |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -112,7 +117,13 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     `.github/workflows/ci.yml` (workflow `CI`, check `Quality gates`) and
     [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)
     (*Accepted* by the Engineering Owner on 2026-12-07). Once integrated,
-    the three gates are AUTOMATED, not ENFORCED. None of the four criteria
+    the three gates are AUTOMATED, not ENFORCED. The first real runs did
+    not meet criterion 1. Runs 47900465109 and 47900490078 ended in
+    `startup_failure` (cause UNKNOWN; the API gives no error text). Runs
+    47905233815 and 47905522107 failed in `composer analyse`: a PHPStan
+    worker reached the image's default `memory_limit` of 128M. The fix sets
+    `memory_limit=512M` in the CI container only (ADR-0016, "Detalhes de
+    implementação"). None of the four criteria
     has real evidence yet; all need the Engineering Owner: the first CI run
     after the push (1, 2), the negative validation on a disposable branch
     (3) and the required check on `main` (4) (ADR-0016, "Operação"). The
@@ -925,6 +936,92 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   Accepted. Out of PLATFORM-01 scope (Owner decision of 2026-12-07,
   item 10).
 - **Requires Human Decision:** YES (production image, ADR-0016 values).
+
+<a id="eng-find-036"></a>
+## ENG-FIND-036 — PLATFORM-01 pull requests were merged before `Quality gates` reported; ADR-0016 reached `main` while *Proposed*
+
+- **Area:** Governance / Integration
+- **Classification:** INCONSISTENT
+- **Status:** OPEN
+- **Evidence:** times are UTC, from `gh pr view` and `gh run list`, read on
+  2026-12-07 by the Engineering Manager.
+  - PR #1 (`ac5f47c`, the PLATFORM-01 workflow and ADR-0016 as *Proposed*)
+    was opened at 19:21:29 and merged at 19:21:45. No `Quality gates` result
+    existed at merge time. The runs that followed (47900465109 and 47900490078,
+    19:25) ended in `startup_failure`, cause UNKNOWN
+    ([ENG-FIND-001](#eng-find-001)).
+  - PR #2 (`a4df5b0`, final notes and the *Accepted* status) was opened at
+    19:54:37 and merged at 19:54:52. Its `Quality gates` run started at
+    19:55:25 and failed (47905233815); the push run on `main` failed too
+    (47905522107).
+  - The ADR-0016 Status in the PR #1 version and the PLATFORM-01 row of
+    [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log) required acceptance
+    **before merge**. It was on `main` as *Proposed* from 19:21 until the
+    PR #2 merge at 19:54.
+    The pipeline (WORKFLOW §4) puts CI on the pull request before the Owner's
+    merge.
+  - `Quality gates` was not yet a required check (criterion 4 of
+    ENG-FIND-001), so GitHub allowed both merges.
+- **Impact:**
+  - `main` holds the PLATFORM-01 changes and has had no green CI run since
+    the 19:21 merge.
+  - For 33 minutes the integrated CI rested on a *Proposed* ADR. The later
+    acceptance commit records the Owner's decision; nothing needs rewriting,
+    because the history of an ADR is not rewritten
+    ([GOVERNANCE.md §6.2](GOVERNANCE.md#62-adr-amendments)) and shared Git
+    history is not rewritten without an R4 decision (RISK_MATRIX R4).
+  - The agent reviews ran before each merge: for PR #1, Quality Engineer,
+    Engineering Assurance and Security Assurance on the implementation; for
+    PR #2, the short loop on the final notes (Quality Engineer, Engineering
+    Assurance, Security Assurance, then the Quality Engineer on the
+    acceptance edits). What did not run before the merges is the automatic
+    gate.
+- **Recommendation:**
+  - Configure `Quality gates` as a required check on `main` (ENG-FIND-001,
+    criterion 4) once a run is green, so GitHub blocks a merge until the check
+    reports.
+  - Until then, the Owner waits for the `Quality gates` result on the pull
+    request before merging.
+  - Resolve this finding when the required check is configured and the
+    criterion 4 evidence of ENG-FIND-001 exists.
+- **Requires Human Decision:** NO. The prevention is already decided: it is
+  criterion 4 of the Owner decision of 2026-12-07.
+
+<a id="eng-find-037"></a>
+## ENG-FIND-037 — A cold local `composer analyse` crashes at PHP's default 128M memory limit
+
+- **Area:** Quality / Tooling
+- **Classification:** TECH-DEBT
+- **Status:** OPEN
+- **Evidence:** Platform / Release Engineer, 2026-12-07, while fixing the
+  first red CI runs.
+  - With an empty PHPStan tmpDir and `memory_limit=128M`, `composer analyse`
+    crashes locally with the same message as CI ("PHPStan process crashed
+    because it reached configured PHP memory limit: 128M … while running
+    parallel worker"), with 4 and with 12 workers.
+  - The local `php.ini` has `memory_limit` 128M, and Composer does not raise
+    it.
+  - Warm caches hide the problem: `phpstan clear-result-cache` clears only
+    the result cache, and the next run passes.
+  - Measured cold peaks: largest worker 156 MB (4 workers), 162 MB
+    (2 workers); single process 262 MB.
+  - The CI fix sets `memory_limit=512M` in the CI container only (ADR-0016,
+    "Detalhes de implementação").
+- **Impact:** on a new machine, or after the system temp `phpstan` directory
+  is deleted, the local gate reports a failure that is not an analysis
+  error. It is a false red, never a false pass. CI and local runs now differ
+  in memory limit, and no gate checks memory.
+- **Recommendation:** the Engineering Owner chooses one of two options:
+  - (a) Keep the current state: the CI is fixed, and local runs normally have
+    warm caches.
+  - (b) Set `"analyse": "phpstan analyse --memory-limit=512M"` in
+    `composer.json`, so local runs and CI use one definition.
+
+  Option (b) changes a gate script
+  ([GOVERNANCE.md §6.4](GOVERNANCE.md#64-quality-gates)), so it is not done
+  in the CI fix. The Platform / Release Engineer recommends (a) for now and
+  (b) if parity is wanted.
+- **Requires Human Decision:** YES (gate command, ENG-002).
 
 ---
 
