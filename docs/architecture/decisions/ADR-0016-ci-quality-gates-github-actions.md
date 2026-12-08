@@ -108,6 +108,7 @@ Escolhas dentro da decisão, pedidas pelas notas da revisão da proposta:
 | — | `defaults.run.shell: bash` | o GitHub roda `bash --noprofile --norc -eo pipefail`: qualquer comando que falhe, inclusive dentro de um pipe, falha o passo |
 | — | health check `pg_isready -h 127.0.0.1 -U postgres -d napi_test` | por TCP, o check só passa no servidor final; o servidor temporário da inicialização da imagem escuta só no socket local |
 | — | `.env` copiado do `.env.example`, chave gerada por `key:generate` | o `.env` e a chave existem só no container do job e somem com ele; o `.env.testing` não é usado. O `.env.example` passa a ser entrada da CI: mudar nele um valor que os testes leem muda a CI |
+| — | `memory_limit=512M` em `$PHP_INI_DIR/conf.d/zz-ci-memory.ini`, escrito no passo 1; só no container da CI. Acrescentado em 2026-12-07 (correção do PLATFORM-01), como detalhe de implementação que não muda decisão ([GOVERNANCE.md §6.2](../../../.engineering/management/GOVERNANCE.md#62-adr-amendments)) | a imagem não tem `php.ini`, e o `memory_limit` padrão é 128M. As primeiras execuções reais (47905233815, 47905522107) falharam no `composer analyse`: um worker do PHPStan atingiu 128M. Medição local com o tmpDir do PHPStan vazio: maior worker 156 MB com 4 workers e 162 MB com 2; processo único (`--debug`) 262 MB. 512M dá folga sobre todos esses picos e continua sendo um limite; `-1` esconderia um consumo descontrolado. Vale para os três gates na CI; o `composer.json`, o `phpstan.neon` e a execução local não mudam |
 
 ## Operação
 
