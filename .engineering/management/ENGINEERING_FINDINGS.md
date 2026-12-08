@@ -31,6 +31,11 @@
 >
 > **Update 2026-12-07 (PLATFORM-01, first real CI runs):** ENG-FIND-036 and
 > 037 were recorded while fixing the first red CI runs; both stay OPEN.
+>
+> **Update 2026-12-08 (PLATFORM-01, first green CI runs):** ENG-FIND-001
+> criteria 1 and 2 are met by real runs; criteria 3 and 4 are pending, so
+> ENG-FIND-001 and ENG-FIND-036 stay OPEN and the CI is AUTOMATED, not
+> ENFORCED.
 
 ## Summary
 
@@ -123,10 +128,10 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     47905233815 and 47905522107 failed in `composer analyse`: a PHPStan
     worker reached the image's default `memory_limit` of 128M. The fix sets
     `memory_limit=512M` in the CI container only (ADR-0016, "Detalhes de
-    implementação"). None of the four criteria
-    has real evidence yet; all need the Engineering Owner: the first CI run
-    after the push (1, 2), the negative validation on a disposable branch
-    (3) and the required check on `main` (4) (ADR-0016, "Operação"). The
+    implementação"). On 2026-12-07 none of the four criteria had real
+    evidence; all need the Engineering Owner: the first CI run after the
+    push (1, 2), the negative validation on a disposable branch (3) and the
+    required check on `main` (4) (ADR-0016, "Operação"). The
     evidence for criteria 3–4 (a red Pint PR, the required check and a merge
     it blocks) does not cover a pull request written to defeat the check. A
     `pull_request` run executes the PR's own content, and any executed
@@ -146,6 +151,28 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     merge (ADR-0016, "Security Impact"). The Engineering Owner accepted this
     residual on 2026-12-07 (decision above); it is recorded in
     [SECURITY_BASELINE.md §4](SECURITY_BASELINE.md#4-open-risks-carried-into-the-engineering-system).
+  - **Progress (2026-12-08):** criteria 1 and 2 are met; criteria 3 and 4
+    are pending, so the finding stays OPEN and the CI is AUTOMATED, not
+    ENFORCED. Evidence was read with `gh` on 2026-12-08 by the Platform /
+    Release Engineer; times are UTC.
+    - Criteria 1 and 2: run
+      [48159158730](https://github.com/RafaSantos04/NAPI/actions/runs/48159158730)
+      (`pull_request`, PR
+      [#3](https://github.com/RafaSantos04/NAPI/pull/3), branch
+      `platform-01-ci-phpstan-memory`, head `025ea54`) and run
+      [48159600881](https://github.com/RafaSantos04/NAPI/actions/runs/48159600881)
+      (`push` to `main`, merge commit `b11034a`) both ended in `success`.
+      In each, the `Quality gates` job ran `composer lint`, `composer
+      analyse` and `composer test` with every step successful. The logs show
+      `memory_limit=512M`, PHPStan `[OK] No errors` and `Tests: 973 passed
+      (4851 assertions)`.
+    - Criterion 3 is not met: no run on a disposable branch with a
+      deliberate harmless violation exists. The red runs of 2026-12-07 were
+      real failures, not the planned negative validation, and do not count.
+    - Criterion 4 is not met: `main` has no branch protection
+      (`branches/main/protection` returns 404 "Branch not protected"), no
+      ruleset and no branch rule, so `Quality gates` is not a required
+      check.
 - **Evidence:** no `.github/`, no other CI configuration; `.git/hooks`
   contains only samples; `composer.json` scripts `test`, `lint`, `analyse`
   exist; `CLAUDE.md` requires them; remote is GitHub (`origin`).
@@ -962,9 +989,19 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     merge.
   - `Quality gates` was not yet a required check (criterion 4 of
     ENG-FIND-001), so GitHub allowed both merges.
+  - Update 2026-12-08 (read with `gh pr view`, `gh api` and the run's
+    check runs by the Platform / Release Engineer): PR #3 (`025ea54`, the
+    CI memory fix) was opened at 20:54:40. Its `Quality gates` run
+    (48159158730) completed with `success` at 20:56:56, and the PR was
+    merged at 20:57:05, 9 seconds later. The interim practice of the
+    Recommendation was followed. The push run on `main` for the merge
+    commit `b11034a` (48159600881) ended in `success` at 20:58:56.
+    `Quality gates` is still not a required check, so GitHub would still
+    allow a merge before the check reports.
 - **Impact:**
-  - `main` holds the PLATFORM-01 changes and has had no green CI run since
-    the 19:21 merge.
+  - From the 19:21 merge on 2026-12-07 until 2026-12-08 `main` had no green
+    CI run. It has one again since the merge commit `b11034a` (run
+    48159600881, [ENG-FIND-001](#eng-find-001)).
   - For 33 minutes the integrated CI rested on a *Proposed* ADR. The later
     acceptance commit records the Owner's decision; nothing needs rewriting,
     because the history of an ADR is not rewritten
