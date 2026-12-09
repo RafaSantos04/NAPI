@@ -16,6 +16,15 @@ do merge.
   que a decisão deixou ao implementador, pedidas pela revisão da proposta
   (notas N1–N8); não são decisões do Owner.
 
+Atualização de 2026-12-09, sem mudança de decisão
+([GOVERNANCE.md §6.2](../../../.engineering/management/GOVERNANCE.md#62-adr-amendments)):
+os quatro critérios da decisão 8 têm evidência real, `Quality gates` é check
+exigido do `main` (ruleset do repositório "Quality Gate Rules") e o
+[ENG-FIND-001](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-001)
+está RESOLVED. Os gates são ENFORCED na integração no `main`, dentro do
+limite do [Security Impact](#security-impact). Detalhes em
+[Operação](#operação).
+
 ## Context
 
 - **Sem CI** ([ENG-FIND-001](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-001)).
@@ -137,6 +146,42 @@ abaixo são do Engineering Owner.
    workflow é um commit de revert proposto ao Owner
    ([platform-release-engineer.md §9](../../../.engineering/agents/platform-release-engineer.md#9-failure-handling--rollback-protocol)).
 
+**Execução registrada (2026-12-09).** Evidência lida com `gh` (somente
+leitura) em 2026-12-09; horários em UTC. Registro completo no
+[ENG-FIND-001](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-001).
+
+- Passo 1: execuções verdes
+  [48159158730](https://github.com/RafaSantos04/NAPI/actions/runs/48159158730)
+  (PR #3) e
+  [48159600881](https://github.com/RafaSantos04/NAPI/actions/runs/48159600881)
+  (push no `main`), em 2026-12-08 (critérios 1 e 2).
+- Passo 2: o Owner configurou o ruleset do repositório "Quality Gate Rules"
+  (id 29124743, ativo, alvo a branch padrão `main`): bloqueia exclusão e
+  push não fast-forward, exige PR (0 aprovações) e exige o check
+  `Quality gates` do GitHub Actions, com a política estrita desligada; sem
+  bypass, vale também para administradores. O endpoint da proteção de
+  branch clássica continua respondendo 404 "Branch not protected": o
+  mecanismo é o ruleset (critério 4).
+- Passo 3: a PR
+  [#6](https://github.com/RafaSantos04/NAPI/pull/6), da branch descartável
+  `ci-negative-style-check` (head `4c96c22`), troca `! $request` por
+  `!$request` em dois pontos de um arquivo. É PHP válido (`php -l` sem erro)
+  e uma violação pura da regra `not_operator_with_successor_space` do Pint,
+  como pede a decisão 9. A execução
+  [48369810813](https://github.com/RafaSantos04/NAPI/actions/runs/48369810813)
+  ficou vermelha em `composer lint` ("391 files, 1 style issue"), sem rodar
+  `composer analyse` nem `composer test`, e o GitHub mostra o merge como
+  bloqueado (`BLOCKED`) (critérios 3 e 4). O Engineering Owner fechou a PR
+  #6 sem merge (2026-12-09T18:12:10Z) e apagou a branch.
+- Validação anterior, adicional: a PR
+  [#5](https://github.com/RafaSantos04/NAPI/pull/5), da branch descartável
+  `platform-01-ci-rules-quality-gate`, também ficou vermelha em
+  `composer lint`
+  ([48364076720](https://github.com/RafaSantos04/NAPI/actions/runs/48364076720))
+  e bloqueada. A mudança dela era um erro de sintaxe do PHP, não uma regra
+  de estilo: o Pint não conseguiu analisar o arquivo e falhou. O Owner
+  fechou a PR #5 sem merge em 2026-12-09T17:42:28Z e apagou a branch.
+
 ## Rationale
 
 - **GitHub Actions:** o remoto já é o GitHub; não há conta, servidor nem
@@ -173,7 +218,8 @@ abaixo são do Engineering Owner.
 - Os três gates rodam fora da sessão do agente em toda PR para o `main` e em
   todo push no `main`.
 - O Owner vê o resultado na PR antes do merge.
-- Base para o check exigido que tornaria os gates ENFORCED. O check exigido
+- Base do check exigido que torna os gates ENFORCED na integração no `main`
+  (configurado em 2026-12-09; ver [Operação](#operação)). O check exigido
   informa o resultado do código da própria PR: barra erros honestos e
   regressões, mas não uma PR escrita para derrotá-lo, e contra essa o
   enforcement depende da revisão do Owner de toda PR antes do merge (ver
@@ -181,8 +227,13 @@ abaixo são do Engineering Owner.
 
 ### Negative
 
-- Até o check ser exigido, um check vermelho não impede merge nem push
-  direto: AUTOMATED, não ENFORCED.
+- Até 2026-12-09, quando o check passou a ser exigido, um check vermelho não
+  impedia merge nem push direto: AUTOMATED, não ENFORCED. O ruleset exige 0
+  aprovações, então a revisão antes do merge continua regra de processo: o
+  Engineering Owner, sozinho, não aprova a própria PR. A política estrita
+  (branch atualizada com o `main`) está desligada: uma PR testada sobre um
+  `main` anterior pode ser mergeada, e o resultado do merge só é conferido
+  depois, pelo push no `main`, sem bloquear.
 - Dependência da disponibilidade do GitHub Actions e dos minutos da conta.
 - Sem cache, cada execução instala extensões e todas as dependências; mais a
   suíte, de cerca de quatro minutos.

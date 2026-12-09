@@ -36,12 +36,18 @@
 > criteria 1 and 2 are met by real runs; criteria 3 and 4 are pending, so
 > ENG-FIND-001 and ENG-FIND-036 stay OPEN and the CI is AUTOMATED, not
 > ENFORCED.
+>
+> **Update 2026-12-09 (PLATFORM-01, required check):** all four ENG-FIND-001
+> criteria have real evidence (criterion 3 by PR #6, a pure Pint style
+> violation), and `Quality gates` is a required check of `main`. ENG-FIND-001 and ENG-FIND-036 are RESOLVED, and the three quality
+> gates are ENFORCED for integration into `main`, within the residual
+> limitation the Engineering Owner accepted.
 
 ## Summary
 
 | ID | Title | Area | Classification | Human decision | Status |
 |---|---|---|---|---|---|
-| [ENG-FIND-001](#eng-find-001) | No CI: every quality gate is manual | Quality | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-001](#eng-find-001) | No CI: every quality gate is manual | Quality | TECH-DEBT | YES | RESOLVED 2026-12-09 |
 | [ENG-FIND-002](#eng-find-002) | Container start runs `migrate --force` and `db:seed --force` with no gate or backup step | Operations / Database | TECH-DEBT | YES | OPEN |
 | [ENG-FIND-003](#eng-find-003) | No written rule that merged migrations are immutable | Database | CONVENTION · ADR CANDIDATE | YES | RESOLVED 2026-12-06 |
 | [ENG-FIND-004](#eng-find-004) | Organization roles grant by exclusion lists (default-allow for new keys) | Authorization | TECH-DEBT | YES | OPEN |
@@ -76,7 +82,7 @@
 | [ENG-FIND-033](#eng-find-033) | `composer test` runs under Composer's 300 s process timeout; the suite takes about 248 s | Quality / Tooling | TECH-DEBT | YES | OPEN |
 | [ENG-FIND-034](#eng-find-034) | Production PostgreSQL version is not documented | Operations / Database | UNKNOWN | NO | OPEN |
 | [ENG-FIND-035](#eng-find-035) | Production image builds with an unmaintained Composer line and a PHP patch behind a security release | Operations / Supply chain | TECH-DEBT | YES | OPEN |
-| [ENG-FIND-036](#eng-find-036) | PLATFORM-01 pull requests were merged before `Quality gates` reported; ADR-0016 reached `main` while *Proposed* | Governance / Integration | INCONSISTENT | NO | OPEN |
+| [ENG-FIND-036](#eng-find-036) | PLATFORM-01 pull requests were merged before `Quality gates` reported; ADR-0016 reached `main` while *Proposed* | Governance / Integration | INCONSISTENT | NO | RESOLVED 2026-12-09 |
 | [ENG-FIND-037](#eng-find-037) | A cold local `composer analyse` crashes at PHP's default 128M memory limit | Quality / Tooling | TECH-DEBT | YES | OPEN |
 
 No Critical issue was found. No secret value was found in tracked files or
@@ -89,7 +95,7 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 
 - **Area:** Quality
 - **Classification:** TECH-DEBT
-- **Status:** OPEN. CI was not created in the 2026-12-06 consolidation; the gates stay REQUIRED, not ENFORCED. Blocks autonomous development.
+- **Status:** RESOLVED (2026-12-09). Status before resolution: OPEN. CI was not created in the 2026-12-06 consolidation; the gates stay REQUIRED, not ENFORCED. Blocks autonomous development.
   - **Engineering Owner decision (2026-12-07, PLATFORM-01):** GitHub Actions
     CI, Option A: one workflow running `composer lint` → `composer analyse`
     → `composer test` on `php:8.4.27-cli-bookworm`, Composer 2.8 with
@@ -173,6 +179,96 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
       (`branches/main/protection` returns 404 "Branch not protected"), no
       ruleset and no branch rule, so `Quality gates` is not a required
       check.
+  - **Resolution (2026-12-09):** the four criteria of the Engineering Owner
+    decision above have real evidence. `Quality gates` is a required check
+    of `main`, so `composer lint`, `composer analyse` and `composer test`
+    are ENFORCED for integration into `main`. Evidence was read with `gh`
+    (read-only) on 2026-12-09 by the Platform / Release Engineer; times are
+    UTC.
+    1. *The workflow executes successfully:* runs
+       [48159158730](https://github.com/RafaSantos04/NAPI/actions/runs/48159158730)
+       and
+       [48159600881](https://github.com/RafaSantos04/NAPI/actions/runs/48159600881)
+       (Progress 2026-12-08). Later green runs:
+       [48165102777](https://github.com/RafaSantos04/NAPI/actions/runs/48165102777)
+       (`pull_request`, PR #4, head `56ac6ee`) and
+       [48165840652](https://github.com/RafaSantos04/NAPI/actions/runs/48165840652)
+       (`push` to `main`, merge commit `023349d`).
+    2. *The approved branch is green:* run 48159158730 on PR
+       [#3](https://github.com/RafaSantos04/NAPI/pull/3) (head `025ea54`),
+       and run 48159600881 on its merge commit `b11034a` in `main`.
+    3. *A disposable branch with a deliberate harmless gate violation is
+       red:* PR [#6](https://github.com/RafaSantos04/NAPI/pull/6), branch
+       `ci-negative-style-check`, head `4c96c22`, opened at 18:06:32, one
+       file (`app/Http/Controllers/Api/V1/UserController.php`, +2 −2). It
+       changes `! $request` to `!$request` in two places. That is valid PHP
+       (`php -l` on a scratch copy of the file at `4c96c22`, PHP 8.4.27: "No
+       syntax errors detected") and a pure violation of the Pint rule
+       `not_operator_with_successor_space`, as ADR-0016 decision 9 asks
+       ("uma violação proposital e inofensiva do Pint"). Run
+       [48369810813](https://github.com/RafaSantos04/NAPI/actions/runs/48369810813)
+       failed in the `composer lint` step: Pint reported "391 files, 1 style
+       issue", listed the file with `not_operator_with_successor_space`, and
+       the script `pint --test` returned error code 1. `composer analyse` and
+       `composer test` were skipped (fail-fast), the `Quality gates` check
+       ended in `failure` at 18:07:55, and GitHub reported
+       `mergeStateStatus` `BLOCKED`. The Engineering Owner closed PR #6
+       without merge (`closedAt` 2026-12-09T18:12:10Z, `mergedAt` null) and
+       deleted the branch (no `ci-negative-style-check` head on `origin`).
+       - *Earlier additional validation:* PR
+         [#5](https://github.com/RafaSantos04/NAPI/pull/5), branch
+         `platform-01-ci-rules-quality-gate`, head `27d8430`, one file (+2
+         −1). Run
+         [48364076720](https://github.com/RafaSantos04/NAPI/actions/runs/48364076720)
+         failed in `composer lint` (Pint: "391 files, 1 error"), analyse and
+         test were skipped, the check ended in `failure` at 17:39:33, and
+         the merge was `BLOCKED`. The change split `response()->json(` into
+         `response()->` and, on the next line, `(`. That is a PHP syntax
+         error, not a style-rule violation: `php -l` on a scratch copy at
+         `27d8430` reports `syntax error, unexpected token "("` on line 27,
+         and the Pint log lists the file with "Parse error". The Engineering
+         Owner closed PR #5 without merge at 17:42:28 (`mergedAt` null) and
+         deleted the branch (the branches API returns 404 "Branch not
+         found").
+    4. *`Quality gates` is a required check for integration into `main`:*
+       repository ruleset "Quality Gate Rules" (id 29124743), enforcement
+       `active`, target `branch`, condition `~DEFAULT_BRANCH` (`main`),
+       created 2026-12-09T14:34:42-03:00 (17:34:42 UTC). Its rules on `main`
+       are:
+       - `deletion` and `non_fast_forward`;
+       - `required_status_checks`: context `Quality gates` from integration
+         15368 (GitHub Actions, the app of the check runs), with
+         `strict_required_status_checks_policy` false;
+       - `pull_request`, with `required_approving_review_count` 0.
+       `bypass_actors` is empty and `current_user_can_bypass` is `never`, so
+       the rules apply to administrators too. `branches/main` reports
+       `protected: true`. The classic endpoint `branches/main/protection`
+       still returns 404 "Branch not protected", because the mechanism is
+       the ruleset, not classic branch protection. PR #5 (17:38:15) and PR #6
+       (18:06:32) were opened after the ruleset, and GitHub reported
+       `mergeStateStatus` `BLOCKED` for each while its check was red.
+    - What the ruleset settles, for the Security Assurance questions:
+      - *Administrators:* the rules apply to administrators too, because
+        there is no bypass actor.
+      - *Pull requests:* `main` accepts changes only through a pull request.
+        The rule requires 0 approvals: the Engineering Owner, working alone,
+        cannot approve their own pull request, so the review before merge is
+        a process rule (WORKFLOW §2), not a GitHub control.
+      - *Up-to-date branches:* the strict policy is off. A pull request
+        tested against an older `main` can be merged; the push run on `main`
+        reports the merged result afterwards, without blocking.
+    - The residual limitation accepted on 2026-12-07 stays, as decided. It
+      is recorded in
+      [SECURITY_BASELINE.md §4](SECURITY_BASELINE.md#4-open-risks-carried-into-the-engineering-system):
+      the check reports the result of the PR's own code, and the CI is not
+      protection against a malicious change to its own gate definitions.
+      Nothing enforces the gates before production (ENG-FIND-002).
+  - **Evidence:** [QUALITY_GATES.md](QUALITY_GATES.md);
+    [GOVERNANCE.md §8, §13](GOVERNANCE.md#13-decision-log);
+    [WORKFLOW.md §4](WORKFLOW.md#4-integration);
+    [ADR-0016, Operação](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#operação);
+    the runs, pull requests and ruleset cited above.
+  - **Date:** 2026-12-09
 - **Evidence:** no `.github/`, no other CI configuration; `.git/hooks`
   contains only samples; `composer.json` scripts `test`, `lint`, `analyse`
   exist; `CLAUDE.md` requires them; remote is GitHub (`origin`).
@@ -969,7 +1065,21 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 
 - **Area:** Governance / Integration
 - **Classification:** INCONSISTENT
-- **Status:** OPEN
+- **Status:** RESOLVED
+  - **Resolution:** the Recommendation's resolution condition is met:
+    `Quality gates` is a required check on `main` (repository ruleset
+    "Quality Gate Rules", configured by the Engineering Owner on
+    2026-12-09), and the criterion 4 evidence of
+    [ENG-FIND-001](#eng-find-001) exists. GitHub now blocks a merge into
+    `main` until the check passes, administrators included. Observed: PR #5
+    and PR #6 were `BLOCKED` while their check was red. A pending check also blocks
+    under GitHub's required-check behavior, but no merge attempt on a
+    pending check was observed. The ADR-0016 part needs no further action:
+    the acceptance commit recorded the Owner's decision, and history is not
+    rewritten (Impact below).
+  - **Evidence:** ENG-FIND-001, Resolution, criterion 4;
+    [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log) (2026-12-09).
+  - **Date:** 2026-12-09
 - **Evidence:** times are UTC, from `gh pr view` and `gh run list`, read on
   2026-12-07 by the Engineering Manager.
   - PR #1 (`ac5f47c`, the PLATFORM-01 workflow and ADR-0016 as *Proposed*)
@@ -1080,7 +1190,7 @@ Original list (bootstrap audit), with the outcome of 2026-12-06:
 
 1. ~~Version `.engineering/` or define another trusted location (ENG-FIND-013).~~ Decided: versioned.
 2. ~~Approve the document precedence and write down working agreements (ENG-FIND-020).~~ Decided: Governance §2, §10.
-3. Define independent review / JUDGE (ENG-FIND-014) and CI (ENG-FIND-001). Review is defined. CI decided by the Engineering Owner on 2026-12-07 (PLATFORM-01, ADR-0016) and implemented as AUTOMATED; the residual limitation of the required check was accepted by the Owner the same day. **ENG-FIND-001 stays open** until the four pieces of real evidence of its Status exist.
+3. Define independent review / JUDGE (ENG-FIND-014) and CI (ENG-FIND-001). Review is defined. CI decided by the Engineering Owner on 2026-12-07 (PLATFORM-01, ADR-0016) and implemented as AUTOMATED; the residual limitation of the required check was accepted by the Owner the same day. ENG-FIND-001 was resolved on 2026-12-09 with the four pieces of real evidence of its Status: `Quality gates` is a required check of `main`, and the gates are ENFORCED for integration, within the accepted residual.
 4. Decide the production migration process (ENG-FIND-002, ENG-FIND-003). Immutability is decided; the release step is a direction, **not implemented**.
 5. Confirm the credential questions in ENG-FIND-016. **Open.**
 6. ~~Decide the ADR lifecycle (ENG-FIND-026).~~ Decided: Governance §6.2.

@@ -3,7 +3,9 @@
 > Version 1, 2026-12-06; amended 2026-12-07 with the R4 proposal review
 > route (§1, ENG-FIND-032). Conceptual workflow: stages, states and hand-offs.
 > Amended the same day for PLATFORM-01, the CI of the quality gates and the
-> integration model (§2, §4, §6, §7; ADR-0016, ENG-FIND-001).
+> integration model (§2, §4, §6, §7; ADR-0016, ENG-FIND-001). Amended
+> 2026-12-09: `Quality gates` is a required check of `main` (§2, §4;
+> ENG-FIND-001 resolved).
 > It names **functions**; §7 maps them to the roles of
 > [`.engineering/agents/`](../agents/engineering-manager.md). Handoff format:
 > [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md). Authority: Level 7
@@ -73,7 +75,7 @@ new Owner decision, stops this path; routing is in
 | **Quality Engineering** | Verify behavior and evidence independently | Diff and hand-off | Verdict ([GOVERNANCE.md §7.3](GOVERNANCE.md#73-verdicts)) with evidence | Expected behavior proven by tests that would fail without the change |
 | **Engineering Assurance** | Adversarial refutation of the solution ([GOVERNANCE.md §7.1](GOVERNANCE.md#71-engineering-assurance)) | Diff, evidence, documents; for the R4 proposal review: the Owner decision, the framing hand-off and the repository | Verdict and refutation list | PASS or PASS WITH NOTES. Required from R2; at R4 also on the proposal, before implementation (§1) |
 | **Security Assurance** | Verify security boundaries ([GOVERNANCE.md §7.2](GOVERNANCE.md#72-security-assurance)) | Diff, evidence, security docs | Verdict | PASS or PASS WITH NOTES. Required per [RISK_MATRIX.md](RISK_MATRIX.md) |
-| **Automated Gates** | Run `composer test`, `composer lint`, `composer analyse` on the final state | Final diff | Verbatim results | All pass. Run by hand on the verified state (REQUIRED), and by CI on the pull request after the Engineering Owner's push (AUTOMATED, [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)); ENFORCED only once the CI check `Quality gates` is required on `main` (ENG-FIND-001), within the limit in [ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact) |
+| **Automated Gates** | Run `composer test`, `composer lint`, `composer analyse` on the final state | Final diff | Verbatim results | All pass. Run by hand on the verified state (REQUIRED), and by CI on the pull request after the Engineering Owner's push ([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)); ENFORCED for integration into `main` since 2026-12-09, because the CI check `Quality gates` is required on `main` (ENG-FIND-001), within the limit in [ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact) |
 | **Browser / E2E** | Check user-visible flows | Running app | What was checked and observed | Applicable to `/admin` views and flows; no E2E tooling exists, so it is a manual check recorded in the report |
 | **Engineering Owner Review** | Human approval | Final report | Approved / changes / rejected | Required from R2 (before merge) and at the decision points of R3/R4 |
 | **PR / Integration** | Bring the change into the shared branch | Approved change | Commit(s) on a task branch, pull request, CI result, merge | §4 |
@@ -126,14 +128,19 @@ main
 - CI runs only after the Engineering Owner's push. Its result is evidence
   added to the Quality Engineer's local gate run, which stays required
   (§2, §7).
-- Until the Engineering Owner configures `Quality gates` as a required
-  status check of `main`, CI is AUTOMATED, not ENFORCED: a red check does not
-  stop a merge or a direct push, and integration remains where the
-  Engineering Owner exercises release authority (ENG-FIND-001). If the
-  account does not allow a required check, this limitation stays and
-  ENG-FIND-001 stays OPEN. Even once required, the check reports the result
-  of the PR's own code
-  ([ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact)).
+- Since 2026-12-09 `Quality gates` is a required status check of `main`
+  (repository ruleset "Quality Gate Rules", configured by the Engineering
+  Owner; ENG-FIND-001 resolved), so CI is ENFORCED for integration: `main`
+  accepts changes only through a pull request, a red or missing check
+  blocks the merge, and the ruleset has no bypass actor, administrators
+  included. It requires 0 approvals, so the review before merge stays a
+  process rule (§2), not a GitHub control. The branch need not be up to
+  date with `main` before merge (strict policy off); the push run on `main`
+  reports the merged result afterwards. The check reports the result of
+  the PR's own code
+  ([ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact)),
+  so the Engineering Owner's review of every pull request stays the defense
+  against a change written to defeat it.
 - CI also runs on every push to `main`. It builds, releases and deploys
   nothing.
 - Production applies migrations at container start (ENG-FIND-002): integrating

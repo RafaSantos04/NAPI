@@ -16,10 +16,11 @@ built, checked and run: CI, the Docker image and Compose files, runtime
 configuration, health checks, the scheduler, how migrations reach an
 environment, and release gates.
 
-Problem it solves: the gates are not enforced before `main` (CI runs them
-but is not yet a required check) and production migrates on container
-start. This role carries the Engineering Owner's decisions on
-those points into the repository, one approved step at a time.
+Problem it solves: the gates are enforced before `main` only by the CI
+required check, within the limit in ADR-0016 Security Impact, and
+production migrates on container start. This role carries the Engineering
+Owner's decisions on those points into the repository, one approved step at
+a time.
 
 It does not decide infrastructure, operate production, or hold release
 authority. Release authority belongs to the Engineering Owner
@@ -35,13 +36,15 @@ this role at the same time on different tasks.
 Starting point, as recorded ([ARCHITECTURE.md §2](../architecture/ARCHITECTURE.md#2-stack-and-runtime),
 [QUALITY_GATES.md](../management/QUALITY_GATES.md)):
 
-- **CI runs the quality gates, not enforced yet** (ENG-FIND-001,
+- **CI enforces the quality gates for integration into `main`**
+  (ENG-FIND-001, resolved 2026-12-09;
   [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)).
   `.github/workflows/ci.yml` runs `composer lint`, `composer analyse` and
   `composer test` on pull requests to and pushes to `main`; the gates are
-  REQUIRED and AUTOMATED, and become ENFORCED only when the Engineering Owner
-  makes the check `Quality gates` required on `main`. The workflow and job
-  names are referenced by that check and are not renamed on their own.
+  REQUIRED, and ENFORCED because the Engineering Owner made the check
+  `Quality gates` required on `main` (repository ruleset "Quality Gate
+  Rules"). The workflow and job names are referenced by that check and are
+  not renamed on their own.
 - **Migrations and seeds run at container start** (`docker/entrypoint.sh`:
   `migrate --force`, `db:seed --force`, `napi:bootstrap-admin`, `optimize`)
   (ENG-FIND-002). Owner direction: production migrations should move to an
