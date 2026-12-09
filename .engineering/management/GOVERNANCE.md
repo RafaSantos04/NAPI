@@ -8,6 +8,8 @@
 > 2026-12-07 for the R4 proposal review route (§13; ENG-FIND-032).
 > Updated the same day for PLATFORM-01, the CI of the quality gates and the
 > integration model (§8, §10, §13, §14; ADR-0016, ENG-FIND-001).
+> Updated on 2026-12-09: `Quality gates` is a required check of `main`
+> (§8, §13, §14; ENG-FIND-001 and ENG-FIND-036 resolved).
 > Authority: Level 7 (§2), subordinate to the
 > [Constitution](../constitution/ENGINEERING_CONSTITUTION.md). The decisions
 > in §13 are explicit human decisions (Level 1); this file is only where they
@@ -346,14 +348,16 @@ or BLOCKED verdict.
 
 - `composer test`, `composer lint` and `composer analyse` are mandatory
   before a code task is declared complete ([QUALITY_GATES.md](QUALITY_GATES.md)).
-- Their status is **REQUIRED** and **AUTOMATED**, not ENFORCED: CI runs them
-  on every pull request to `main` and every push to `main`
-  ([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)).
-  **An agent-reported test success is evidence, not independent
-  enforcement.** They become ENFORCED only when the CI check
-  `Quality gates` is a required status check of `main`, configured by the
-  Engineering Owner (ENG-FIND-001), within the limit in
-  [ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact).
+- Their status is **REQUIRED**, and **ENFORCED** for integration into
+  `main`: CI runs them on every pull request to `main` and every push to
+  `main`
+  ([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)),
+  and since 2026-12-09 the CI check `Quality gates` is a required status
+  check of `main`, configured by the Engineering Owner (ENG-FIND-001,
+  resolved). **An agent-reported test success is evidence, not independent
+  enforcement.** The enforcement holds only within the limit in
+  [ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact),
+  and nothing enforces the gates before production (ENG-FIND-002).
 - **Code coverage percentage is not a blocking gate** (decision 2026-12-06).
   No threshold, no coverage driver, no new dependency. Behavioral tests and
   mutation checks remain the relevant evidence; coverage may later be added as
@@ -460,10 +464,11 @@ Explicit Engineering Owner decisions (Level 1) recorded in this file.
 | 2026-12-07 | R4 route before implementation: Engineering Manager → Engineering Owner (approach decision) → Engineering Assurance (proposal review) → Engineering Manager (`READY`) → implementer, unless the review returns a blocking verdict. The Owner's text named the Platform / Release Engineer (PLATFORM-01); the route applies to every R4 task because RISK_MATRIX R4 requires the proposal review for all of them. Not a scope change of any task | [WORKFLOW.md §1](WORKFLOW.md#1-flow), [HANDOFF_PROTOCOL.md §4](HANDOFF_PROTOCOL.md#4-routing); ENG-FIND-032 |
 | 2026-12-07 | PLATFORM-01: GitHub Actions CI (Option A). One workflow runs `composer lint` → `composer analyse` → `composer test`, fail-fast, on `php:8.4.27-cli-bookworm` with Composer 2.8 (checksum verified) and an ephemeral `postgres:17`, on pull requests to `main` and pushes to `main`; `permissions: contents: read`, no secrets, no `pull_request_target`; no production PostgreSQL parity claim. V1 runs only these three gates. Integration model: task branch → Engineering Owner push → pull request → CI → required check → Engineering Owner merge; agents still do not push, merge or change branch protection. The gates are ENFORCED only with the required check; ENG-FIND-001 is resolved only by the four criteria in its Status. ADR-0016 records the decision and becomes *Accepted* by Owner approval before merge. Out of scope: ENG-FIND-002, production migrations, `db:seed --force`, deploy and release automation | [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md); §8, §10; [WORKFLOW.md §4](WORKFLOW.md#4-integration); [QUALITY_GATES.md](QUALITY_GATES.md); ENG-FIND-001 |
 | 2026-12-07 | PLATFORM-01 final notes: the residual limitation of the CI model is accepted (a pull request runs its own workflow, gate definitions, tests and code, so it can attempt to neutralize `Quality gates`). ENG-FIND-001 may be marked RESOLVED only with four pieces of real evidence: the workflow executes successfully; the approved branch is green; a disposable branch with a deliberate harmless gate violation is red; `Quality gates` is a required check for `main`. Without the required check it stays OPEN and the CI is AUTOMATED, not ENFORCED. On resolution, the residual stays in the security documentation. PLATFORM-01 uses GitHub-hosted runners; a self-hosted runner is a new infrastructure and security decision (R4). No gate-definition hardening, Composer or PHP upgrade, or digest pinning in PLATFORM-01 | ENG-FIND-001; [SECURITY_BASELINE.md §4](SECURITY_BASELINE.md#4-open-risks-carried-into-the-engineering-system); [ADR-0016, Security Impact](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md#security-impact) |
+| 2026-12-09 | PLATFORM-01, required check: the Engineering Owner configured the repository ruleset "Quality Gate Rules" (id 29124743, active, target the default branch `main`). As read on 2026-12-09 it blocks deletion and non-fast-forward pushes, requires a pull request with 0 approvals, and requires the status check `Quality gates` from GitHub Actions, with the strict up-to-date policy off. It has no bypass actor, so it applies to administrators too. With 0 approvals, review before merge stays a process rule: the Engineering Owner, working alone, cannot approve their own pull request. The three quality gates are ENFORCED for integration into `main`, within the accepted residual of 2026-12-07. ENG-FIND-001 is resolved with the four pieces of real evidence; ENG-FIND-036 is resolved by the same required check | ENG-FIND-001, ENG-FIND-036; §8; [QUALITY_GATES.md](QUALITY_GATES.md); [SECURITY_BASELINE.md §4](SECURITY_BASELINE.md#4-open-risks-carried-into-the-engineering-system); [WORKFLOW.md §4](WORKFLOW.md#4-integration) |
 
 ## 14. Open governance questions
 
 Tracked in [ENGINEERING_FINDINGS.md](ENGINEERING_FINDINGS.md) with
 "Requires Human Decision: YES". Most relevant to agent autonomy:
-ENG-FIND-001 (CI runs the gates but is not ENFORCED until its check is
-required on `main`) and ENG-FIND-002 (migrations at container start).
+ENG-FIND-002 (migrations at container start). ENG-FIND-001 (CI) was
+resolved on 2026-12-09: its check is required on `main`.

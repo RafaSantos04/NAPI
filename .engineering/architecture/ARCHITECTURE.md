@@ -75,7 +75,7 @@ outbound network call, no billing (CONFIRMED by search: no `ShouldQueue`,
 | Formatting | Pint, preset `laravel` | `pint.json` | CONFIRMED |
 | Dev tooling | Laravel Boost (`require-dev`), not a runtime dependency | `composer.json`; [GOVERNANCE.md §2.2](../management/GOVERNANCE.md#22-generated-tool-guidance) | CONFIRMED |
 | Container | Single image: Apache + `schedule:work` under supervisord; read-only FS | `Dockerfile`, `compose.yaml` | CONFIRMED |
-| CI/CD | **CI for the quality gates only**: GitHub Actions workflow `CI`, job and check `Quality gates`, runs `composer lint` → `composer analyse` → `composer test` on `php:8.4.27-cli-bookworm` with an ephemeral `postgres:17`, on pull requests to and pushes to `main`. **No CD**: no image build, release or deploy automation; no active git hook | `.github/workflows/ci.yml`, [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md) (Accepted) | CONFIRMED (file); AUTOMATED, not ENFORCED until the check is required (ENG-FIND-001) |
+| CI/CD | **CI for the quality gates only**: GitHub Actions workflow `CI`, job and check `Quality gates`, runs `composer lint` → `composer analyse` → `composer test` on `php:8.4.27-cli-bookworm` with an ephemeral `postgres:17`, on pull requests to and pushes to `main`. **No CD**: no image build, release or deploy automation; no active git hook | `.github/workflows/ci.yml`, [ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md) (Accepted) | CONFIRMED (file); ENFORCED for integration into `main` since 2026-12-09: `Quality gates` is a required check (repository ruleset "Quality Gate Rules"), within the limit in ADR-0016 Security Impact (ENG-FIND-001, resolved) |
 
 ## 3. Top-level structure
 
@@ -231,6 +231,6 @@ CONFIRMED in `bootstrap/app.php`:
 ## 9. Known gaps (summary)
 
 See [ENGINEERING_FINDINGS.md](../management/ENGINEERING_FINDINGS.md). The ones
-that shape the architecture most: CI not yet enforced (ENG-FIND-001), migrations run
+that shape the architecture most: migrations run
 automatically at container start (ENG-FIND-002), no async infrastructure yet
 (ENG-FIND-012), stale parts of `docs/architecture` (ENG-FIND-010).
