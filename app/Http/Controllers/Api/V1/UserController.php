@@ -22,7 +22,7 @@ class UserController extends Controller
     {
         // Nega com 404 em vez de 403: um endpoint de leitura não deve revelar
         // que o recurso existe para quem não tem permissão de vê-lo.
-        if (! $request->user()->can('viewAny', User::class)) {
+        if (!$request->user()->can('viewAny', User::class)) {
             return response()->json(['message' => 'Not found.'], 404);
         }
 
@@ -40,7 +40,7 @@ class UserController extends Controller
 
     public function show(Request $request, User $user): JsonResponse|UserResource
     {
-        if (! $request->user()->can('view', $user)) {
+        if (!$request->user()->can('view', $user)) {
             return response()->json(['message' => 'Not found.'], 404);
         }
 
