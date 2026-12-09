@@ -23,7 +23,8 @@ class UserController extends Controller
         // Nega com 404 em vez de 403: um endpoint de leitura não deve revelar
         // que o recurso existe para quem não tem permissão de vê-lo.
         if (! $request->user()->can('viewAny', User::class)) {
-            return response()->json(['message' => 'Not found.'], 404);
+            return response()->
+            (['message' => 'Not found.'], 404);
         }
 
         $users = User::paginate();
