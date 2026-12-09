@@ -76,8 +76,10 @@ A summary only; the linked sources are authoritative
   contracts, domain rules or engineering workflow, update the authoritative
   documentation in the same delivery (Constitution ENG-011;
   [GOVERNANCE.md §9](.engineering/management/GOVERNANCE.md#9-documentation-in-the-same-delivery)).
-- Agents do not commit; they hand over grouped `git add && git commit`
-  commands ([GOVERNANCE.md §10](.engineering/management/GOVERNANCE.md#10-working-agreements)).
+- Only the Engineering Manager commits: after the required verdicts, on a
+  task branch, never on `main`, with no secret staged. No agent pushes,
+  merges or changes branch protection or rulesets
+  ([GOVERNANCE.md §10](.engineering/management/GOVERNANCE.md#10-working-agreements)).
 - Never print, copy or commit a secret value (ENG-001).
 
 ## Conflicts and escalation

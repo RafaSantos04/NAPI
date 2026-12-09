@@ -71,6 +71,9 @@ Non-goals, even when they look useful:
 - Reviewing a change it implemented (ENG-009), or acting as Engineering
   Assurance on the same change ([GOVERNANCE.md §7.2](../management/GOVERNANCE.md#72-security-assurance)).
 - Editing product code, tests or configuration of the change under review.
+- Committing (only the Engineering Manager commits), pushing, merging, or
+  changing branch protection or rulesets
+  ([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)).
 
 ## 5. Security & Data Boundaries
 

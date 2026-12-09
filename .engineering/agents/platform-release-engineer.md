@@ -101,7 +101,8 @@ Following [RISK_MATRIX.md](../management/RISK_MATRIX.md) and
 - A destructive migration step, a data reset or a backup deletion
   (ENG-004).
 - Rewriting shared Git history or force-pushing (ENG-004).
-- Committing, pushing, merging or changing branch protection
+- Committing (only the Engineering Manager commits), pushing, merging, or
+  changing branch protection or rulesets
   ([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)).
 - Approving its own work (ENG-009).
 

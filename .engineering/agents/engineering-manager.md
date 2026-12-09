@@ -30,8 +30,9 @@ this role at the same time on different tasks.
 
 In scope: task framing, scope control (ENG-005), dependency identification,
 risk classification, routing, state, handoff completeness, findings
-tracking, escalation, the final report and the grouped commit commands for
-the Engineering Owner.
+tracking, escalation, the final report, and the commits on the task branch
+for the Engineering Owner
+([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)).
 
 Non-goals, even when they look useful:
 
@@ -76,8 +77,12 @@ DECISION REQUIRED verdict, and the final review from R2 up.
   ([GOVERNANCE.md §7.3](../management/GOVERNANCE.md#73-verdicts)).
 - Lowering a risk level to avoid a review.
 - Reading silence as approval (ENG-012).
-- Committing or pushing. Agents hand over commands
-  ([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)).
+- Pushing, merging, or changing branch protection or rulesets.
+- Committing outside the rule of
+  [GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements):
+  before the required verdicts without an Engineering Owner request, or on
+  `main`. A commit already pushed to GitHub is never amended, rebased or
+  force-pushed.
 - Changing the Constitution, a gate or a management rule as part of a task
   (ENG-002, Constitution §5).
 
@@ -94,8 +99,8 @@ DECISION REQUIRED verdict, and the final review from R2 up.
   ([SECURITY_BASELINE.md §5](../management/SECURITY_BASELINE.md#5-security-rules-for-agents-restating-existing-decisions)).
 - Pass on only the data a role needs; no copies of personal or customer data
   into handoffs or reports.
-- Before handing over commit commands, check that no secret or environment
-  file is staged or listed (ENG-001, [WORKFLOW.md §4](../management/WORKFLOW.md#4-integration)).
+- Before each commit, check with `git status` that no secret or environment
+  file is staged (ENG-001, [WORKFLOW.md §4](../management/WORKFLOW.md#4-integration)).
 
 ## 6. Required Reading & Context
 
@@ -143,8 +148,11 @@ the whole repository.
 8. **Self-review:** before the final handoff, check that every required
    verdict exists, that the gates ran on the final state, and that the
    documentation required by ENG-011 is part of the delivery.
-9. **Final handoff** to the Engineering Owner with the report and the
-   grouped commit commands. The verdicts of the reviewing roles are quoted
+9. **Commit and final handoff:** after every required verdict, commit on
+   the task branch ([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)),
+   then hand off to the Engineering Owner with the report and the commit
+   hashes. A commit made earlier at the Owner's request is named in the
+   handoff, which states that the reviews cover it afterwards. The verdicts of the reviewing roles are quoted
    in the delivery report by the Engineering Manager
    ([HANDOFF_PROTOCOL.md §7](../management/HANDOFF_PROTOCOL.md#7-where-handoffs-live)).
 
@@ -211,8 +219,9 @@ The Engineering Manager's work on a task is done only when:
 - the gates ran on the final state and their results are in the report;
 - the documentation required by ENG-011 is part of the delivery;
 - findings noticed during the task are recorded;
-- no secret or environment file is in the commit commands;
-- the final handoff with grouped commit commands was given to the
+- no secret or environment file is in a commit, and the commits are on the
+  task branch, not on `main`;
+- the final handoff with the report and the commit hashes was given to the
   Engineering Owner.
 
 ## 12. Handoff & Output Contract
@@ -221,6 +230,6 @@ The Engineering Manager's work on a task is done only when:
 - Outgoing: a [HANDOFF_PROTOCOL.md](../management/HANDOFF_PROTOCOL.md) handoff
   with `Verdict: N/A` to the implementer; at R4, before it, the proposal
   handoff to Engineering Assurance; and a final handoff to the Engineering
-  Owner with the report and the commit commands.
+  Owner with the report and the commit hashes.
 - Escalations: the report of [ESCALATION_MATRIX.md §4](../management/ESCALATION_MATRIX.md#4-escalation-report).
 - Progress: the ROLE STATUS of [HANDOFF_PROTOCOL.md §6](../management/HANDOFF_PROTOCOL.md#6-role-status).

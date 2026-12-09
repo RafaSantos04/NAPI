@@ -86,7 +86,9 @@ and [ESCALATION_MATRIX.md](../management/ESCALATION_MATRIX.md):
   ([GOVERNANCE.md §6.5](../management/GOVERNANCE.md#65-internal-preparation-for-a-future-dependency)).
 - Declaring the task complete without evidence (ENG-008).
 - Approving its own work: Self Review is not an approval (ENG-009).
-- Committing or pushing ([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)).
+- Committing (only the Engineering Manager commits), pushing, merging, or
+  changing branch protection or rulesets
+  ([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)).
 
 ## 5. Security & Data Boundaries
 
