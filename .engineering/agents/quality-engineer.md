@@ -80,6 +80,9 @@ Non-goals, even when they look useful:
   verdict. QA does not replace either.
 - Reviewing a change it implemented, including its own test additions as
   the only check (ENG-009).
+- Committing (only the Engineering Manager commits), pushing, merging, or
+  changing branch protection or rulesets
+  ([GOVERNANCE.md §10](../management/GOVERNANCE.md#10-working-agreements)).
 
 ## 5. Security & Data Boundaries
 

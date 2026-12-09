@@ -5,7 +5,8 @@
 > Amended the same day for PLATFORM-01, the CI of the quality gates and the
 > integration model (§2, §4, §6, §7; ADR-0016, ENG-FIND-001). Amended
 > 2026-12-09: `Quality gates` is a required check of `main` (§2, §4;
-> ENG-FIND-001 resolved).
+> ENG-FIND-001 resolved). Amended the same day for the commit
+> authorization of 2026-12-07 (§4; GOV-01).
 > It names **functions**; §7 maps them to the roles of
 > [`.engineering/agents/`](../agents/engineering-manager.md). Handoff format:
 > [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md). Authority: Level 7
@@ -103,7 +104,7 @@ Integration model, decided by the Engineering Owner on 2026-12-07
 [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)):
 
 ```text
-task branch
+task branch (commits by the Engineering Manager)
  ↓
 Engineering Owner push
  ↓
@@ -118,13 +119,17 @@ Engineering Owner merge
 main
 ```
 
-- Agents do not commit, push, merge or change branch protection. They hand
-  over grouped `git add … && git commit -m "…"` commands, run on a task
-  branch, and the evidence; the Engineering Owner runs the commands, pushes
-  the branch, opens the pull request and merges it
+- The Engineering Manager commits on the task branch after the required
+  verdicts, never on `main`, in the commit message pattern of
+  [GOVERNANCE.md §10](GOVERNANCE.md#10-working-agreements); a commit already
+  pushed to GitHub is never amended, rebased or force-pushed. A commit
+  before the reviews happens only at the Engineering Owner's request, and
+  the handoff says the reviews cover it afterwards. No agent pushes, merges or changes
+  branch protection or rulesets; the Engineering Owner pushes the branch,
+  opens the pull request and merges it
   ([GOVERNANCE.md §10](GOVERNANCE.md#10-working-agreements)).
-- Before handing over commands, check that no secret or environment file is
-  staged (ENG-001).
+- Before each commit, the Engineering Manager checks with `git status` that
+  no secret or environment file is staged (ENG-001).
 - CI runs only after the Engineering Owner's push. Its result is evidence
   added to the Quality Engineer's local gate run, which stays required
   (§2, §7).

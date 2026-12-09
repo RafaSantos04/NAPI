@@ -8,6 +8,8 @@
 > the [Constitution](../constitution/ENGINEERING_CONSTITUTION.md).
 > Assurance functions: [GOVERNANCE.md §7](GOVERNANCE.md#7-independent-assurance).
 > Flow: [WORKFLOW.md](WORKFLOW.md). Escalation: [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md).
+> Updated on 2026-12-09 for the commit authorization of 2026-12-07 (§4;
+> GOV-01).
 
 ## 1. How to classify
 
@@ -151,6 +153,7 @@ An implementer's own run is evidence, not independent verification.
 - ENG-009 at R0 and R1: the independent check is Quality Engineering
   ([quality-engineer.md](../agents/quality-engineer.md)), performed by an
   instance other than the implementer's. When no such instance is available,
-  the Engineering Owner's integration step (the Owner runs every commit,
+  the Engineering Owner's integration step (the Owner pushes, opens the
+  pull request and merges every change,
   [WORKFLOW.md §4](WORKFLOW.md#4-integration)) is that independent check. It
   is not an approval step and needs no written decision.
