@@ -10,6 +10,12 @@ a decisão 8 foi atualizada pelas notas finais do mesmo dia. Conferido item
 a item pela Engineering Assurance e revisado pela Security Assurance antes
 do merge.
 
+- as [decisões confirmadas](#decisões-confirmadas) e o N5 do
+  [Security Impact](#security-impact) são decisões do Owner;
+- os [detalhes de implementação](#detalhes-de-implementação) são escolhas
+  que a decisão deixou ao implementador, pedidas pela revisão da proposta
+  (notas N1–N8); não são decisões do Owner.
+
 Atualização de 2026-12-09, sem mudança de decisão
 ([GOVERNANCE.md §6.2](../../../.engineering/management/GOVERNANCE.md#62-adr-amendments)):
 os quatro critérios da decisão 8 têm evidência real, `Quality gates` é check
@@ -18,12 +24,6 @@ exigido do `main` (ruleset do repositório "Quality Gate Rules") e o
 está RESOLVED. Os gates são ENFORCED na integração no `main`, dentro do
 limite do [Security Impact](#security-impact). Detalhes em
 [Operação](#operação).
-
-- as [decisões confirmadas](#decisões-confirmadas) e o N5 do
-  [Security Impact](#security-impact) são decisões do Owner;
-- os [detalhes de implementação](#detalhes-de-implementação) são escolhas
-  que a decisão deixou ao implementador, pedidas pela revisão da proposta
-  (notas N1–N8); não são decisões do Owner.
 
 ## Context
 
@@ -163,17 +163,24 @@ leitura) em 2026-12-09; horários em UTC. Registro completo no
   branch clássica continua respondendo 404 "Branch not protected": o
   mecanismo é o ruleset (critério 4).
 - Passo 3: a PR
-  [#5](https://github.com/RafaSantos04/NAPI/pull/5), de uma branch
-  descartável aberta depois do ruleset, ficou vermelha em `composer lint`,
-  sem rodar `composer analyse` nem `composer test`
-  ([48364076720](https://github.com/RafaSantos04/NAPI/actions/runs/48364076720)),
-  e o GitHub mostra o merge como bloqueado (`BLOCKED`) (critérios 3 e 4).
-  A violação proposital foi um erro de sintaxe do PHP, não uma regra de
-  estilo do Pint: o Pint não conseguiu analisar o arquivo e falhou. O gate
-  ficou vermelho como a decisão 9 espera, e a mudança nunca chegou ao
-  `main`.
-- O Owner fechou a PR #5 sem merge em 2026-12-09T17:42:28Z e apagou a
-  branch `platform-01-ci-rules-quality-gate`.
+  [#6](https://github.com/RafaSantos04/NAPI/pull/6), da branch descartável
+  `ci-negative-style-check` (head `4c96c22`), troca `! $request` por
+  `!$request` em dois pontos de um arquivo. É PHP válido (`php -l` sem erro)
+  e uma violação pura da regra `not_operator_with_successor_space` do Pint,
+  como pede a decisão 9. A execução
+  [48369810813](https://github.com/RafaSantos04/NAPI/actions/runs/48369810813)
+  ficou vermelha em `composer lint` ("391 files, 1 style issue"), sem rodar
+  `composer analyse` nem `composer test`, e o GitHub mostra o merge como
+  bloqueado (`BLOCKED`) (critérios 3 e 4). O Engineering Owner fechou a PR
+  #6 sem merge (2026-12-09T18:12:10Z) e apagou a branch.
+- Validação anterior, adicional: a PR
+  [#5](https://github.com/RafaSantos04/NAPI/pull/5), da branch descartável
+  `platform-01-ci-rules-quality-gate`, também ficou vermelha em
+  `composer lint`
+  ([48364076720](https://github.com/RafaSantos04/NAPI/actions/runs/48364076720))
+  e bloqueada. A mudança dela era um erro de sintaxe do PHP, não uma regra
+  de estilo: o Pint não conseguiu analisar o arquivo e falhou. O Owner
+  fechou a PR #5 sem merge em 2026-12-09T17:42:28Z e apagou a branch.
 
 ## Rationale
 

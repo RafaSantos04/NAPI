@@ -38,8 +38,8 @@
 > ENFORCED.
 >
 > **Update 2026-12-09 (PLATFORM-01, required check):** all four ENG-FIND-001
-> criteria have real evidence, and `Quality gates` is a required check of
-> `main`. ENG-FIND-001 and ENG-FIND-036 are RESOLVED, and the three quality
+> criteria have real evidence (criterion 3 by PR #6, a pure Pint style
+> violation), and `Quality gates` is a required check of `main`. ENG-FIND-001 and ENG-FIND-036 are RESOLVED, and the three quality
 > gates are ENFORCED for integration into `main`, within the residual
 > limitation the Engineering Owner accepted.
 
@@ -198,27 +198,38 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
        [#3](https://github.com/RafaSantos04/NAPI/pull/3) (head `025ea54`),
        and run 48159600881 on its merge commit `b11034a` in `main`.
     3. *A disposable branch with a deliberate harmless gate violation is
-       red:* PR [#5](https://github.com/RafaSantos04/NAPI/pull/5), branch
-       `platform-01-ci-rules-quality-gate`, head `27d8430`, one file
-       (`app/Http/Controllers/Api/V1/UserController.php`, +2 −1). Run
-       [48364076720](https://github.com/RafaSantos04/NAPI/actions/runs/48364076720)
-       failed in step 9, `composer lint` (Pint: "391 files, 1 error"; the
-       script `pint --test` returned error code 1). `composer analyse` and
-       `composer test` were skipped (fail-fast), and the `Quality gates`
-       check ended in `failure` at 17:39:33. The change split
-       `response()->json(` into `response()->` and, on the next line, `(`.
-       That is a PHP syntax error, not a Pint style-rule violation: `php -l`
-       on a scratch copy of the file at `27d8430` (PHP 8.4.27) reports
-       `syntax error, unexpected token "("` on line 27, and the Pint log
-       lists the file with "Parse error". Pint could not parse the file,
-       so the lint gate failed. The violation was harmless because it
-       stayed on a disposable branch and never reached `main`: the Engineering
-       Owner closed PR #5 without merge at 17:42:28 (`mergedAt` null) and
-       deleted the branch (the branches API returns 404 "Branch not
-       found"). It shows that a deliberate gate failure turns the check red
-       and blocks the merge. It does not show Pint failing on a pure style
-       deviation; ADR-0016 decision 9 named "uma violação proposital e
-       inofensiva do Pint".
+       red:* PR [#6](https://github.com/RafaSantos04/NAPI/pull/6), branch
+       `ci-negative-style-check`, head `4c96c22`, opened at 18:06:32, one
+       file (`app/Http/Controllers/Api/V1/UserController.php`, +2 −2). It
+       changes `! $request` to `!$request` in two places. That is valid PHP
+       (`php -l` on a scratch copy of the file at `4c96c22`, PHP 8.4.27: "No
+       syntax errors detected") and a pure violation of the Pint rule
+       `not_operator_with_successor_space`, as ADR-0016 decision 9 asks
+       ("uma violação proposital e inofensiva do Pint"). Run
+       [48369810813](https://github.com/RafaSantos04/NAPI/actions/runs/48369810813)
+       failed in the `composer lint` step: Pint reported "391 files, 1 style
+       issue", listed the file with `not_operator_with_successor_space`, and
+       the script `pint --test` returned error code 1. `composer analyse` and
+       `composer test` were skipped (fail-fast), the `Quality gates` check
+       ended in `failure` at 18:07:55, and GitHub reported
+       `mergeStateStatus` `BLOCKED`. The Engineering Owner closed PR #6
+       without merge (`closedAt` 2026-12-09T18:12:10Z, `mergedAt` null) and
+       deleted the branch (no `ci-negative-style-check` head on `origin`).
+       - *Earlier additional validation:* PR
+         [#5](https://github.com/RafaSantos04/NAPI/pull/5), branch
+         `platform-01-ci-rules-quality-gate`, head `27d8430`, one file (+2
+         −1). Run
+         [48364076720](https://github.com/RafaSantos04/NAPI/actions/runs/48364076720)
+         failed in `composer lint` (Pint: "391 files, 1 error"), analyse and
+         test were skipped, the check ended in `failure` at 17:39:33, and
+         the merge was `BLOCKED`. The change split `response()->json(` into
+         `response()->` and, on the next line, `(`. That is a PHP syntax
+         error, not a style-rule violation: `php -l` on a scratch copy at
+         `27d8430` reports `syntax error, unexpected token "("` on line 27,
+         and the Pint log lists the file with "Parse error". The Engineering
+         Owner closed PR #5 without merge at 17:42:28 (`mergedAt` null) and
+         deleted the branch (the branches API returns 404 "Branch not
+         found").
     4. *`Quality gates` is a required check for integration into `main`:*
        repository ruleset "Quality Gate Rules" (id 29124743), enforcement
        `active`, target `branch`, condition `~DEFAULT_BRANCH` (`main`),
@@ -233,9 +244,9 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
        the rules apply to administrators too. `branches/main` reports
        `protected: true`. The classic endpoint `branches/main/protection`
        still returns 404 "Branch not protected", because the mechanism is
-       the ruleset, not classic branch protection. PR #5 was opened at
-       17:38:15, after the ruleset, and GitHub reported `mergeStateStatus`
-       `BLOCKED` while its check was red.
+       the ruleset, not classic branch protection. PR #5 (17:38:15) and PR #6
+       (18:06:32) were opened after the ruleset, and GitHub reported
+       `mergeStateStatus` `BLOCKED` for each while its check was red.
     - What the ruleset settles, for the Security Assurance questions:
       - *Administrators:* the rules apply to administrators too, because
         there is no bypass actor.
@@ -1061,7 +1072,7 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     2026-12-09), and the criterion 4 evidence of
     [ENG-FIND-001](#eng-find-001) exists. GitHub now blocks a merge into
     `main` until the check passes, administrators included. Observed: PR #5
-    was `BLOCKED` while its check was red. A pending check also blocks
+    and PR #6 were `BLOCKED` while their check was red. A pending check also blocks
     under GitHub's required-check behavior, but no merge attempt on a
     pending check was observed. The ADR-0016 part needs no further action:
     the acceptance commit recorded the Owner's decision, and history is not
