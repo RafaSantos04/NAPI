@@ -42,6 +42,10 @@
 > violation), and `Quality gates` is a required check of `main`. ENG-FIND-001 and ENG-FIND-036 are RESOLVED, and the three quality
 > gates are ENFORCED for integration into `main`, within the residual
 > limitation the Engineering Owner accepted.
+>
+> **Update 2026-12-10 (GOV-03):** ENG-FIND-037 resolved by an Engineering
+> Owner decision: keep the current state, option (a) of its Recommendation
+> ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)).
 
 ## Summary
 
@@ -83,7 +87,7 @@
 | [ENG-FIND-034](#eng-find-034) | Production PostgreSQL version is not documented | Operations / Database | UNKNOWN | NO | OPEN |
 | [ENG-FIND-035](#eng-find-035) | Production image builds with an unmaintained Composer line and a PHP patch behind a security release | Operations / Supply chain | TECH-DEBT | YES | OPEN |
 | [ENG-FIND-036](#eng-find-036) | PLATFORM-01 pull requests were merged before `Quality gates` reported; ADR-0016 reached `main` while *Proposed* | Governance / Integration | INCONSISTENT | NO | RESOLVED 2026-12-09 |
-| [ENG-FIND-037](#eng-find-037) | A cold local `composer analyse` crashes at PHP's default 128M memory limit | Quality / Tooling | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-037](#eng-find-037) | A cold local `composer analyse` crashes at PHP's default 128M memory limit | Quality / Tooling | TECH-DEBT | YES | RESOLVED 2026-12-10 |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -1139,7 +1143,19 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 
 - **Area:** Quality / Tooling
 - **Classification:** TECH-DEBT
-- **Status:** OPEN
+- **Status:** RESOLVED
+  - **Engineering Owner decision (2026-12-10):** "Manter Eng Find 37 como
+    esta".
+  - **Resolution:** option (a) of the Recommendation: keep the current
+    state. The CI keeps `memory_limit=512M` in its container only (ADR-0016,
+    "Detalhes de implementação"), and the `analyse` script in
+    `composer.json` is unchanged. The consequence stated under Impact is
+    accepted: a cold local run can give a false red, never a false pass.
+    CI and local runs keep different memory limits.
+  - **Evidence:** [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)
+    (2026-12-10). No file other than this register and §13 changed.
+  - **Date:** 2026-12-10
+  - **Status before resolution:** OPEN.
 - **Evidence:** Platform / Release Engineer, 2026-12-07, while fixing the
   first red CI runs.
   - With an empty PHPStan tmpDir and `memory_limit=128M`, `composer analyse`
