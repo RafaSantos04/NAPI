@@ -290,7 +290,7 @@ alcançado. O trigger `api_endpoints_append_only` usa a mesma função das
 versões. `text` sem teto na coluna: o parser limita o path a 2.000 bytes (o
 índice recusaria acima de 2.704, P3-T09), e o documento de 2 MB limita o resto.
 
-### `assessments` (P4-T02)
+### `assessments` (P4-T02, P4-T03)
 
 | Coluna | Tipo | Constraint |
 |---|---|---|
@@ -311,8 +311,14 @@ versões. `text` sem teto na coluna: o parser limita o path a 2.000 bytes (o
 Uma avaliação manual de um Environment contra uma versão da especificação da
 mesma Application (ADR-0015). `assessments_start_check` aceita o início inteiro
 ou nenhum. O trigger `assessments_links_immutable` congela os vínculos e o
-criador, e `assessments_never_deleted` recusa DELETE. A ordem das transições e
-o congelamento do escopo são do T03. Não confundir com `security_test_runs`.
+criador, e `assessments_never_deleted` recusa DELETE. Desde o P4-T03, o trigger
+`assessments_history_guard` (`napi_guard_assessment_history()`, `BEFORE UPDATE`,
+SQLSTATE `55000`) só aceita os pares de estado do lifecycle (`draft → in_progress`,
+`draft → cancelled`, `in_progress → completed`, `in_progress → cancelled`, ou o
+mesmo estado), recusa qualquer UPDATE de uma linha `completed` ou `cancelled` e,
+fora de `draft`, congela escopo, referência, responsável, janela, quem iniciou e
+quando. Só UPDATE: um INSERT direto fica limitado aos CHECKs (resíduo aceito,
+RK1). Não confundir com `security_test_runs`.
 
 ### `personal_access_tokens` (Sanctum)
 
@@ -409,6 +415,7 @@ de consultas sobre esta tabela.
 | FK composta | `projects` → `organization_memberships`, `applications` → `projects`, `environments` → `applications` e → `organization_memberships` (P2) | criador, pai e responsável sempre da mesma organização |
 | CHECK de classificação | `environments` (P2) | conjunto fechado; regras futuras (P10) dependem dele |
 | Trigger `napi_prevent_row_mutation()` | `api_specification_versions`, `api_endpoints` (P3), DELETE de `assessments` (P4) | o que um assessment avaliou não muda, nem por SQL direto |
+| Trigger `napi_guard_assessment_history()` | `assessments` (P4-T03) | ordem das transições, linha final imutável e início congelado, nem por UPDATE direto (um INSERT direto fica limitado aos CHECKs, RK1) |
 | Índice único por expressão | `api_endpoints` (P3) | um endpoint por método e template de path em cada versão |
 
 P1 usa `restrict` nas duas FKs de `organization_memberships`, porque um

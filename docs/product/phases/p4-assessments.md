@@ -10,7 +10,7 @@
 |---|---|---|
 | T01 | ADR-0015 com lifecycle, escopo autorizado, checklist e permissões; seis decisões confirmadas pelo usuário em 2026-12-02 | concluída |
 | T02 | tabela `assessments` (FKs compostas, CHECKs, triggers), model, enum e factory | concluída (2026-12-02) |
-| T03 | transições por Actions e `napi_guard_assessment_history()` | próxima |
+| T03 | transições por Actions e `napi_guard_assessment_history()` | implementada (2026-12-13), em revisão |
 | T04 | permissões `assessments.*`, Policy e API | — |
 | T05 | testes de lifecycle e isolamento | — |
 | T06 | autorização e escopo: cópia e confirmação por hash | — |
@@ -61,3 +61,146 @@ testes (4.851 assertions), `composer lint` e `composer analyse` aprovados.
 
 Sem Abstraction Review: o primeiro caso de lifecycle por estados. O próximo
 (findings, P5) dirá se algo se repete.
+
+## T03 — Transições (2026-12-13)
+
+Risco R3. Abordagem aprovada pelo Engineering Owner em 2026-12-13, nas
+palavras do Owner: "Aprovo A1–A7, opção A, U1–U6 e aceito RK1–RK2 conforme
+recomendado. Para RK2, fica explícito que tinker é uma interface operacional
+privilegiada e não é considerado um entrypoint público da aplicação para fins
+da GOVERNANCE §6.5. Em U5, aprovo deixar o tamanho máximo para o FormRequest
+do T04. Durante QA/Engineering Assurance do T03, validar se "cancel exige
+motivo" requer proteção adicional contra string vazia no domínio; não
+inventar a regra sem novo finding/decisão." Os itens A1–A7 estão em
+[DOMAIN_MODEL §3.5](../../../.engineering/architecture/DOMAIN_MODEL.md#35-assessments-in-progress)
+e no [registro de decisões](../../../.engineering/management/GOVERNANCE.md#13-decision-log).
+O ADR-0015 continua *Proposed*.
+
+Três Actions, sem rota, permission nem Policy (T04):
+
+| Action | De → para | Grava | Evento |
+|---|---|---|---|
+| `StartAssessment` | `draft` → `in_progress` | cópia do escopo, da referência e do responsável do Environment; quem iniciou e quando | `assessment_started` (ambiente, versão, janela; nunca o escopo) |
+| `CompleteAssessment` | `in_progress` → `completed` | quem encerrou e quando | `assessment_completed` |
+| `CancelAssessment` | `draft` ou `in_progress` → `cancelled` | quem encerrou, quando e o motivo; o início, se houve, fica | `assessment_cancelled` (nunca o motivo) |
+
+| Regra | Onde |
+|---|---|
+| Só os pares do lifecycle; `completed` e `cancelled` são finais (A1) | `AssessmentStatus::canTransitionTo()` nas Actions (409) e o trigger |
+| `cancel` exige motivo (A2) | parâmetro obrigatório e `assessments_cancellation_check`; os dois aceitam motivo em branco (U5, aberto) |
+| Ancestral arquivado (Project, Application, especificação ou Environment) congela as três transições; restaurar libera (A3, U3) | `AssessmentLock`, com as exceções de lifecycle de cada modelo (409) |
+| Responsável do Environment com membership ativa para iniciar (A3, U2) | `StartAssessment`, relido em `FOR SHARE` (409) |
+| Janela obrigatória para iniciar, com as duas pontas incluídas (decisão C, U1); concluir e cancelar não olham a janela | `StartAssessment` (409) |
+| Ordem dos locks: Project, Application, especificação e Environment em `FOR SHARE`, o assessment em `FOR UPDATE`, o responsável em `FOR SHARE` no `start` (A6) | `AssessmentLock` |
+| Linha final não muda; nenhum par fora do lifecycle, inclusive `draft → completed` num só UPDATE; fora de `draft`, escopo, referência, responsável, janela, autor e data do início congelados (A4) | trigger `assessments_history_guard`, só em UPDATE |
+| Auditoria na transação da Action (A7, ADR-0005) | eventos `Auditable` síncronos |
+| `start` e `complete` sem entrada pública até o T06 e o T07 (GOVERNANCE §6.5) | `AssessmentEntrypointTest` |
+
+Questão OPEN, resposta do Owner (opção A): o `start` interno copia o escopo,
+a referência e o responsável **atuais** do Environment sob o lock dele, sem a
+confirmação por hash. O T06 acrescenta o argumento do hash, o 409 quando não
+confere e o SHA-256 no `assessment_started`.
+
+### Prova de que `start` e `complete` não são alcançáveis
+
+- `php artisan route:list`: 106 rotas, nenhuma de assessment.
+- Busca por `StartAssessment|CompleteAssessment|CancelAssessment` em `app`,
+  `routes`, `database`, `resources`, `config` e `bootstrap`: só as próprias
+  classes.
+- `AssessmentEntrypointTest`: varre `app`, `routes`, `bootstrap`, `config`,
+  `resources` e `database` e falha se `StartAssessment` ou
+  `CompleteAssessment` aparecer fora da própria classe (controllers,
+  comandos, jobs, listeners, Policies, seeders, factories, rotas e closures,
+  views, migrations). Sondas: uma referência num controller, num seeder e
+  numa rota em `routes/api.php` derrubaram o teste; as sondas foram
+  removidas. O teste de arquitetura do Pest (U7) também pegava o controller
+  e o seeder, mas não lia as rotas, e a memória que reteve fez a suíte
+  estourar os 128M padrão do PHP; ficou a varredura, o fallback previsto.
+  Tirar essa guarda muda a expectativa de um teste e exige aprovação do
+  Owner (GOVERNANCE §6.4).
+- Tinker não conta como entrada pública (decisão do Owner, RK2).
+
+### Validação
+
+| Teste | Casos | O que prova |
+|---|---|---|
+| `Unit/.../AssessmentStatusTest` | 16 | a matriz de transições do enum, escrita à mão |
+| `AssessmentTransitionTest` | 56 | as três Actions: caminhos felizes com auditoria exata; a cópia lida da linha travada do Environment, não do modelo já carregado; ator com membership em outra organização também; as 8 transições proibidas (409, nada gravado, nada auditado); janela ausente, fora e nas pontas; responsável inativo; os 4 ancestrais arquivados × 3 transições e o restore; concluir e cancelar depois da janela; editar o Environment depois do início; ordem e modo dos locks pelo query log; rollback quando a auditoria falha; outro tenant e ator sem membership |
+| `AssessmentHistoryGuardTest` | 27 | o trigger por SQL direto, sempre com colunas que os CHECKs aceitam: pares aceitos, `draft → completed` e `in_progress → draft` recusados, 10 alterações de linha final, as 7 colunas congeladas, o congelamento no mesmo UPDATE que encerra, `draft` e título editáveis; SQLSTATE `55000` |
+| `AssessmentEntrypointTest` | 1 | nenhuma referência a `start` e `complete` fora das próprias classes |
+
+O `AssessmentIntegrityTest` do T02 (60 casos) passa sem alteração. Suíte
+completa, depois da revisão 1: 1.073 testes (5.146 assertions); `composer lint` e
+`composer analyse` aprovados. Uma execução anterior teve uma falha fora do escopo,
+`TokenManagementTest` "spends the login budget…", que espera "1800 segundos"
+sem congelar o relógio e recebeu "1799"; passou ao ser repetida.
+
+Migration no `napi_test`: `migrate:fresh` (função e trigger presentes),
+`migrate:rollback --step=1` (os dois somem), `migrate` (voltam). O
+`migrate:fresh --seed` pela linha de comando pede `NAPI_SEED_USER_PASSWORD`,
+que o ambiente de teste não define; a suíte semeia com senha aleatória.
+
+Concorrência, verificada à mão com dois processos no `napi_test` (não dá para
+testar com `RefreshDatabase`): com um `start` segurando a transação por 5 s,
+um segundo `start` esperou 2,9 s e recebeu 409 (um evento de auditoria só); uma
+edição do Environment pelo `UpdateEnvironment` esperou 3 s, e o assessment
+ficou com o escopo anterior.
+
+Mutações, cada uma aplicada e revertida por script, com a suíte do arquivo:
+
+| Mutação | Resultado |
+|---|---|
+| Trigger sem a regra da linha final | pega (10 casos) |
+| Trigger aceita `in_progress → draft` | pega |
+| Trigger aceita `draft → completed` | pega |
+| Trigger congela só quem continua em `in_progress` | pega: o UPDATE que encerra e muda o escopo |
+| Trigger sem cada uma das 7 colunas congeladas | pega, as 7 |
+| Cada Action sem a checagem de estado | pega, as 3 (o trigger recusaria, mas com `QueryException`, não 409) |
+| `start` sem a checagem de janela ausente; sem a de janela; com as pontas excluídas | pega, as 3 |
+| `start` sem conferir o status do responsável | pega |
+| `start` sem copiar a referência | pega |
+| Auditoria do `start` depois do commit (`DB::afterCommit`) | pega: o rollback quando a auditoria falha |
+| Motivo no `meta` do cancelamento; escopo no `meta` do início | pega, os 2 |
+| Sem a checagem de arquivado de cada ancestral (inclusive no `ProjectTreeLock`) | pega, os 4 |
+| Especificação sem lock; assessment em `FOR SHARE`; responsável sem lock | pega, os 3 |
+| Enum: `draft` pode concluir; `in_progress` não pode cancelar | pega, os 2 |
+| `start` copia do Environment carregado antes do lock (`$assessment->environment`) | pega (revisão 1, O1) |
+| Busca da membership do ator sem `whereBelongsTo($organization)`, em cada Action | pega, as 3: ator com duas memberships, `sole()` acha 2 registros (revisão 1, O2) |
+| Assessment sem `whereBelongsTo($organization)` | **não pega**, como previsto: o `ProjectTreeLock` recusa o outro tenant antes, e o `whereBelongsTo($environment)` mantém a consulta no tenant. Defesa em profundidade |
+
+### Engineering Gate
+
+| Componente | Precisa existir? | Já existia? | Laravel/PHP/PostgreSQL resolve? | Precisa ser vulnerável de verdade? | Decisão |
+|---|---|---|---|---|---|
+| `napi_guard_assessment_history()` e `assessments_history_guard` | sim: ordem e congelamento valendo contra SQL direto | em parte: as funções `napi_prevent_*` congelam sempre, não por estado | trigger | não se aplica | criados, em migration nova (a do T02 é imutável) |
+| `AssessmentStatus::canTransitionTo()` | sim: uma fonte em PHP para a matriz | o enum, sem métodos | `match` | não se aplica | criado |
+| `AssessmentLifecycleException` | sim: 409 de transição, janela e responsável | exceções de lifecycle por domínio | `DomainException` com `render` | não se aplica | criada |
+| `StartAssessment`, `CompleteAssessment`, `CancelAssessment` | sim, um caso de uso cada (ADR-0007) | não | transação e locks | não se aplica | criadas |
+| `AssessmentLock` | sim: a mesma ordem de locks nas três Actions | `ProjectTreeLock` cobre Project e Application; estendê-lo faria Projects depender de ApiInventory | — | não se aplica | criado; aplica o padrão do `ProjectTreeLock`, não generaliza |
+| Três eventos `Assessment*` | sim (ADR-0005) | não | `Auditable` e listener síncrono | não se aplica | criados |
+| `AssessmentEntrypointTest` | sim, a prova do §6.5 | não | — | não se aplica | criado como varredura: o teste de arquitetura do Pest (U7) cobria só classes e reteve memória suficiente para a suíte estourar os 128M padrão do PHP |
+| Pacote de máquina de estados, tabela de transições | não (ADR-0015, item 7 e Rationale) | `audit_logs` | enum | não se aplica | não criados |
+| DTO, FormRequest, Policy, rotas, permissions | não antes do T04 | — | — | não se aplica | não criados |
+| Relações de responsável, iniciador e encerrador; `isFinal()` | não: sem consumidor | — | — | não se aplica | não criados |
+| Guarda de INSERT; CHECK contra motivo em branco | não decididos | — | — | não se aplica | não criados (RK1; U5) |
+
+Sem Abstraction Review: o `AssessmentLock` reaplica um padrão existente e o
+lifecycle por estados ainda tem um caso só.
+
+### Resíduos e pontos abertos
+
+- **RK1, aceito pelo Owner em 2026-12-13:** o trigger cobre UPDATE. Um INSERT
+  direto cria uma linha em qualquer estado que os CHECKs aceitem; as
+  factories dependem disso.
+- **RK2, aceito pelo Owner em 2026-12-13:** tinker é uma interface
+  operacional privilegiada, não uma entrada pública para o §6.5. Por ele, as
+  Actions são chamáveis; o banco (CHECKs e trigger) continua valendo, mas a
+  pré-condição do T06 e do T07 não.
+- **RK3:** o `AssessmentLock` diante do §5.2 da governança; para a
+  Engineering Assurance.
+- **RK4:** concorrência real verificada só à mão (acima).
+- **U5, aberto para QE e EA:** hoje `CancelAssessment` aceita `""` e `"   "`
+  como motivo, e o banco também, por SQL direto: o CHECK
+  `assessments_cancellation_check` exige só `NOT NULL`. Verificado com um
+  teste temporário, removido em seguida. Nenhuma regra foi acrescentada.
+- **U4:** o título continua editável depois do `draft` no banco; o T04 decide.

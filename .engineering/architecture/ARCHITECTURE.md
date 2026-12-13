@@ -46,6 +46,8 @@ Product phase at audit time: **P4 Assessments in progress** (T01 and T02
 done; only the `assessments` table, model and enum exist; no Action, route or
 permission yet). DOCUMENTED: `docs/product/phases/p4-assessments.md`;
 CONFIRMED: `app/Models/Assessment.php`, no `assessments` route.
+Since P4-T03 (2026-12-13): internal transition Actions and the history
+trigger, still with no route or permission (DOMAIN_MODEL.md §3.5).
 
 There is **no** customer frontend, no job/queue usage, no file storage, no
 outbound network call, no billing (CONFIRMED by search: no `ShouldQueue`,
@@ -121,7 +123,7 @@ Detailed in [DOMAIN_MODEL.md](DOMAIN_MODEL.md). Summary:
 | Tenancy | Organization, Membership, request organization context | Defines the tenant |
 | Projects | Project → Application → Environment | Yes |
 | ApiInventory | ApiSpecification → ApiSpecificationVersion → ApiEndpoint | Yes |
-| Assessments | Assessment (schema only, P4 in progress) | Yes |
+| Assessments | Assessment (schema and internal transitions, P4 in progress) | Yes |
 | Security (Lab) | Synthetic IDOR / Mass Assignment demonstrations | No (global, flag-gated) |
 | Audit | `audit_logs` written from domain events | Optional `organization_id` |
 

@@ -59,6 +59,9 @@ carregado pelo evento.
 | `api_specification_updated` | `ApiSpecificationUpdated` | `UpdateApiSpecification` (P3; só se algo mudou) | `App\Models\ApiSpecification` | `fields` (nomes) |
 | `api_specification_version_imported` | `ApiSpecificationVersionImported` | `ImportApiSpecificationVersion` (P3-T04; não no reimport idempotente) | `App\Models\ApiSpecificationVersion` | `api_specification_id`, `number`, `format`, `openapi_version`, `size_bytes`, `content_sha256`, `endpoints`, `endpoints_added`, `endpoints_removed`; **nunca o documento** |
 | `api_specification_import_rejected` | `ApiSpecificationImportRejected` | `ImportApiSpecificationVersion` (P3-T04), quando o parser recusa com 422; gravado fora da transação | `App\Models\ApiSpecification` | `reason`, `pointer` (até 255 caracteres), `format`, `size_bytes`, `content_sha256`; nunca o documento nem a mensagem do parser |
+| `assessment_started` | `AssessmentStarted` | `StartAssessment` (P4-T03; interna, sem rota até o T06 e o T07) | `App\Models\Assessment` | `environment_id`, `api_specification_version_id`, `authorized_from`, `authorized_until`; **nunca o texto do escopo** (o SHA-256 entra no T06) |
+| `assessment_completed` | `AssessmentCompleted` | `CompleteAssessment` (P4-T03; interna, sem rota até o T07) | `App\Models\Assessment` | — |
+| `assessment_cancelled` | `AssessmentCancelled` | `CancelAssessment` (P4-T03; sem rota até o T04) | `App\Models\Assessment` | — (**nunca o motivo do cancelamento**) |
 
 O id do token vai em `meta` porque é inteiro e `subject_id` é ULID. O segredo
 do token nunca é gravado.
