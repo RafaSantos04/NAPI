@@ -20,6 +20,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 // P4-T03 (ADR-0015, items 5 to 9, 12 and 21; Engineering Owner decision of
 // 2026-12-13): the transitions as Actions. They have no route until P4-T04,
@@ -311,6 +312,72 @@ describe('Assessment start preconditions', function () {
         expect($started->authorized_scope)->toBe('api.staging.example.test, edited just before the start')
             ->and($started->authorization_reference)->toBe('SOW-11');
     });
+});
+
+describe('Assessment text that says nothing', function () {
+    // Engineering Owner decision of 2026-12-13 (U5/S2): 422 for a value that
+    // is empty after trim(). The database CHECKs still accept it (ENG-FIND-038).
+    it('refuses a cancellation reason that is empty after trimming', function (string $state, string $reason) {
+        $assessment = assessmentInState($state);
+        $before = assessmentSnapshot($assessment);
+        $actor = assessmentActor($assessment);
+
+        expect(fn () => CancelAssessment::execute($assessment->organization, $assessment, $actor, $reason, new AuditContext($actor->id)))
+            ->toThrow(function (ValidationException $exception) {
+                expect($exception->status)->toBe(422)
+                    ->and($exception->errors())->toBe(['cancellation_reason' => ['The cancellation reason is required.']]);
+            });
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and(AuditLog::count())->toBe(0);
+    })->with(['draft', 'in_progress'])->with(['empty' => '', 'spaces' => '   ', 'newline and tab' => "\n\t"]);
+
+    // The reason check runs before any lock or read, so a blank reason is a
+    // 422 even where the transition itself would be a 409.
+    it('refuses a blank cancellation reason before looking at the state', function () {
+        $assessment = assessmentInState('completed');
+        $before = assessmentSnapshot($assessment);
+        $actor = assessmentActor($assessment);
+
+        expect(fn () => CancelAssessment::execute($assessment->organization, $assessment, $actor, '   ', new AuditContext($actor->id)))
+            ->toThrow(function (ValidationException $exception) {
+                expect($exception->status)->toBe(422)
+                    ->and($exception->errors())->toBe(['cancellation_reason' => ['The cancellation reason is required.']]);
+            });
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and(AuditLog::count())->toBe(0);
+    });
+
+    it('stores a valid cancellation reason exactly as given', function () {
+        $assessment = assessmentInState('draft');
+        $actor = assessmentActor($assessment);
+
+        CancelAssessment::execute($assessment->organization, $assessment, $actor, '  The pilot was postponed.  ', new AuditContext($actor->id));
+
+        expect($assessment->fresh()->cancellation_reason)->toBe('  The pilot was postponed.  ');
+    });
+
+    // The environment request refuses a blank scope over HTTP, so the row is
+    // changed directly, as a seeder, tinker or a later bug could. The
+    // environment is loaded first with its valid scope, so the check must
+    // read the locked row, not the model the caller already holds.
+    it('refuses to start when the environment scope is empty after trimming', function (string $scope) {
+        $assessment = startableAssessment();
+        $assessment->load('environment');
+        DB::table('environments')->where('id', $assessment->environment_id)->update(['authorized_scope' => $scope]);
+        $before = assessmentSnapshot($assessment);
+        $actor = assessmentActor($assessment);
+
+        expect(fn () => transitionAssessment('start', $assessment, $actor))
+            ->toThrow(function (ValidationException $exception) {
+                expect($exception->status)->toBe(422)
+                    ->and($exception->errors())->toBe(['authorized_scope' => ['The environment has no authorized scope to start from.']]);
+            });
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and(AuditLog::count())->toBe(0);
+    })->with(['empty' => '', 'spaces' => '   ', 'newline and tab' => "\n\t"]);
 });
 
 describe('Assessment under an archived ancestor', function () {

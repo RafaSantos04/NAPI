@@ -13,6 +13,7 @@ use App\Models\Organization;
 use App\Models\OrganizationMembership;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * draft → in_progress (ADR-0015, items 5, 8, 9, 10 and 12). Copies the
@@ -58,6 +59,15 @@ class StartAssessment
 
             if ($responsible === null) {
                 throw AssessmentLifecycleException::responsibleInactive($locked);
+            }
+
+            // An empty scope authorizes nothing, so there is nothing to copy
+            // (Engineering Owner decision of 2026-12-13, U5/S2). Read from
+            // the locked row: the request validated it only when it was saved.
+            if (trim($environment->authorized_scope) === '') {
+                throw ValidationException::withMessages([
+                    'authorized_scope' => 'The environment has no authorized scope to start from.',
+                ]);
             }
 
             $locked->authorized_scope = $environment->authorized_scope;

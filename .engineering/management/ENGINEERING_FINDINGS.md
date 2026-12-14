@@ -46,6 +46,10 @@
 > **Update 2026-12-10 (GOV-03):** ENG-FIND-037 resolved by an Engineering
 > Owner decision: keep the current state, option (a) of its Recommendation
 > ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)).
+>
+> **Update 2026-12-13 (P4-T03):** ENG-FIND-038, 039 and 040 were recorded
+> during the P4-T03 reviews, by Engineering Owner decision
+> ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); all three stay OPEN.
 
 ## Summary
 
@@ -88,6 +92,9 @@
 | [ENG-FIND-035](#eng-find-035) | Production image builds with an unmaintained Composer line and a PHP patch behind a security release | Operations / Supply chain | TECH-DEBT | YES | OPEN |
 | [ENG-FIND-036](#eng-find-036) | PLATFORM-01 pull requests were merged before `Quality gates` reported; ADR-0016 reached `main` while *Proposed* | Governance / Integration | INCONSISTENT | NO | RESOLVED 2026-12-09 |
 | [ENG-FIND-037](#eng-find-037) | A cold local `composer analyse` crashes at PHP's default 128M memory limit | Quality / Tooling | TECH-DEBT | YES | RESOLVED 2026-12-10 |
+| [ENG-FIND-038](#eng-find-038) | The database accepts blank or whitespace-only text where a value is required | Database / Integrity | TECH-DEBT | YES | OPEN |
+| [ENG-FIND-039](#eng-find-039) | The runtime database role owns the tables and can alter or disable the integrity triggers | Security / Database | CONFIRMED · TECH-DEBT | YES | OPEN |
+| [ENG-FIND-040](#eng-find-040) | `TokenManagementTest` fails intermittently on a one-second clock tick | Testing | TECH-DEBT | NO | OPEN |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -1185,6 +1192,137 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   in the CI fix. The Platform / Release Engineer recommends (a) for now and
   (b) if parity is wanted.
 - **Requires Human Decision:** YES (gate command, ENG-002).
+
+<a id="eng-find-038"></a>
+## ENG-FIND-038 — The database accepts blank or whitespace-only text where a value is required
+
+- **Area:** Database / Integrity
+- **Classification:** TECH-DEBT
+- **Status:** OPEN
+- **Evidence:** Backend Engineer and reviewers, P4-T03 (2026-12-13).
+  - No migration has a CHECK against blank text: the only CHECKs are closed
+    sets, numbers, a SHA-256 format, `api_endpoints.path LIKE '/%'`,
+    `menus` parent, the Security Lab coherence CHECKs on
+    `security_test_runs` (`execution_status`, `observed_outcome`,
+    `security_verdict`), and the `assessments` coherence CHECKs (search of
+    `database/migrations`, CONFIRMED).
+  - `assessments_cancellation_check` requires only `cancellation_reason IS
+    NOT NULL` when `status = 'cancelled'`. Before the U5/S2 decision,
+    `CancelAssessment` and a direct SQL UPDATE both stored `""` and `"   "`
+    (P4-T03 probe, recorded in
+    [p4-assessments.md](../../docs/product/phases/p4-assessments.md)).
+  - `environments.authorized_scope` is `text NOT NULL` with no CHECK; only
+    the FormRequests (`required|string|max:5000`, after `TrimStrings`) refuse
+    a blank value, so a seeder, tinker or direct SQL can store `""`. The
+    assessment copies it at `start` into `assessments.authorized_scope`,
+    whose `assessments_start_check` requires only `NOT NULL`.
+  - Other text columns that a person fills and that are required, to be
+    surveyed by the task that takes this finding (not exhaustive, UNKNOWN
+    whether each must be non-blank): names and slugs of `projects`,
+    `applications`, `environments`, `api_specifications`, `organizations`,
+    `profiles`, `menus`; `assessments.title`.
+- **Impact:** a value the domain treats as "required" can be blank in the
+  database when Eloquent and the requests are bypassed, and the domain then
+  has to guard every reader. For the authorized scope and the cancellation
+  reason, a blank value would record an authorization or a justification that
+  says nothing.
+- **Current coverage:** by Engineering Owner decision of 2026-12-13 (U5/S2,
+  [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)), P4-T03 covers only the
+  cancellation reason and the copied scope, and only in the domain:
+  `CancelAssessment` and `StartAssessment` answer 422 when the value is empty
+  after PHP's `trim()`. The Owner explicitly did not widen P4-T03 into a
+  global CHECK policy. PHP's `trim()` does not strip Unicode whitespace such
+  as NBSP (U+00A0); whether such a value counts as empty is UNKNOWN and not
+  decided. The two layers already disagree on it: the framework's global
+  `TrimStrings` middleware uses `Str::trim()`, which also strips Unicode
+  whitespace, so over HTTP an NBSP-only value arrives empty and `required`
+  refuses it, while the Actions' `trim()` accepts the same value from any
+  other caller (checked on 2026-12-13: `Str::trim("\u{00A0}\u{00A0}")` is
+  `""`, `trim()` of it is not). Code unchanged; this is input for the
+  Owner's policy decision.
+- **Recommendation:** decide a uniform policy in its own task, for example a
+  CHECK `column ~ '\S'` (at least one non-whitespace character; one-argument
+  `btrim(column)` strips only spaces, so `"\n\t"` would pass it), or `btrim`
+  with an explicit character list, plus a decision on Unicode whitespace, on the
+  required human-entered text columns, each added by a new migration after a
+  data check, since a CHECK on existing data fails on the first blank row.
+- **Requires Human Decision:** YES (integrity policy and migrations on
+  existing data).
+
+<a id="eng-find-039"></a>
+## ENG-FIND-039 — The runtime database role owns the tables and can alter or disable the integrity triggers
+
+- **Area:** Security / Database
+- **Classification:** CONFIRMED · TECH-DEBT
+- **Status:** OPEN. In the Engineering Owner's words (2026-12-13): "S1 também
+  deve virar finding separado e permanecer OPEN para decisão/hardening
+  futuro. Reconheço a limitação atual de que o papel runtime, por ser owner
+  das tabelas, pode alterar/desabilitar triggers, mas não estou registrando
+  isso como risco permanentemente aceito. A eventual separação entre papel de
+  migration/DDL e papel runtime deve ser analisada em task própria."
+  This is **not** a permanently accepted risk.
+- **Evidence:**
+  - Security Assurance probe during the P4-T03 review (S1): the application's
+    database role can `ALTER TABLE … DISABLE TRIGGER` on its own tables, which
+    switches off the append-only `audit_logs` trigger and the P4-T03
+    `assessments_history_guard`. Even with the guard on, the role can run a
+    direct UPDATE from `draft` to `in_progress` with arbitrary content: the
+    pair is legal, and only the CHECKs bound the columns (the Actions'
+    preconditions, such as the scope copied from the Environment, do not
+    apply to SQL).
+  - [docs/deployment-portainer.md](../../docs/deployment-portainer.md) creates
+    the role as the database owner: "banco e role criados, com a role como
+    **dona** do banco (as migrations criam tabelas e triggers no schema
+    `public`)", `CREATE DATABASE napi OWNER napi;`.
+  - `docker/entrypoint.sh` runs `php artisan migrate --force` at container
+    start with the same connection, so the runtime role is also the
+    migration/DDL role ([ENG-FIND-002](#eng-find-002)).
+  - Local `napi_test` (Backend Engineer, 2026-12-13, query on `pg_tables` and
+    `pg_roles`, no credential printed): the connection role owns
+    `assessments` and is a superuser; server 17.2.
+  - Production: whether the role is a superuser is UNKNOWN; the production
+    PostgreSQL version is UNKNOWN ([ENG-FIND-034](#eng-find-034)).
+- **Impact:** every database-enforced invariant (tenant triggers,
+  append-only audit and versions, the assessment history guard) holds against
+  application bugs and ordinary direct SQL, but not against anyone who can
+  run SQL as the runtime role: a table owner can disable or drop its
+  triggers. The guarantees are as strong as the protection of that role's
+  credential.
+- **Recommendation:** analyze, in its own task, separating a migration/DDL
+  role (owner) from a runtime role with only DML privileges on the tables,
+  together with ENG-FIND-002 (migrations at container start), and confirm
+  that the production role is not a superuser.
+- **Requires Human Decision:** YES (infrastructure and security boundary).
+
+<a id="eng-find-040"></a>
+## ENG-FIND-040 — `TokenManagementTest` fails intermittently on a one-second clock tick
+
+- **Area:** Testing
+- **Classification:** TECH-DEBT
+- **Status:** OPEN
+- **Evidence:** Backend Engineer, P4-T03 (2026-12-13).
+  - `tests/Feature/Admin/TokenManagementTest.php`, "spends the login budget
+    shared with the API and the admin form", failed once in a full run:
+    "Failed asserting that an array contains 'Muitas tentativas. Tente
+    novamente em 1800 segundos.' … Muitas tentativas. Tente novamente em 1799
+    segundos." It passed when its file was rerun and in the next full run.
+  - The test does not freeze the clock. The limiter's timer starts at the
+    first failed attempt, `availableIn()` is computed at the last request, and
+    when a second boundary falls between them the message says 1799. The
+    sibling tests in the same file call `$this->freezeSecond()`.
+  - A later full run on the P4-T03 branch ended 1072/1073 with one failed
+    test that was not identified (the output was filtered). This test is only
+    the likely candidate; that was never confirmed.
+  - No causal relation to P4-T03 was found: the Assessments tests freeze the
+    clock (`travelTo`) and passed in every run, and P4-T03 does not touch
+    authentication, rate limiting or tokens.
+- **Impact:** an intermittent red `composer test` unrelated to the change
+  under review, locally or in CI.
+- **Recommendation:** freeze time in that test (`$this->freezeSecond()`, as
+  its siblings do). Not fixed in P4-T03 (Constitution ENG-005). It does not
+  block P4-T03.
+- **Requires Human Decision:** NO (test correction that keeps the expected
+  behavior).
 
 ---
 

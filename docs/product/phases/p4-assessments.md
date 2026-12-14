@@ -76,6 +76,29 @@ inventar a regra sem novo finding/decisão." Os itens A1–A7 estão em
 e no [registro de decisões](../../../.engineering/management/GOVERNANCE.md#13-decision-log).
 O ADR-0015 continua *Proposed*.
 
+Depois da primeira revisão, o Engineering Owner decidiu U5 e o S2 da
+Security Assurance, também em 2026-12-13, nas palavras do Owner: "U5/S2:
+aprovo a opção (b) no P4-T03, com resposta 422 para motivo de cancelamento
+vazio após `trim` e para `authorized_scope` semanticamente vazio no `start`.
+A política geral de integridade para valores textuais não vazios no banco deve
+virar finding separado; não ampliar o T03 com uma política global de CHECKs. S1
+também deve virar finding separado e permanecer OPEN para decisão/hardening
+futuro. Reconheço a limitação atual de que o papel runtime, por ser owner das
+tabelas, pode alterar/desabilitar triggers, mas não estou registrando isso como
+risco permanentemente aceito. A eventual separação entre papel de
+migration/DDL e papel runtime deve ser analisada em task própria. Registre
+também o `TokenManagementTest` instável como finding independente, sem
+bloquear o P4-T03, desde que não haja evidência de relação causal com esta
+implementação. Proceda com o ciclo curto Backend Engineer → Quality Engineer →
+Engineering Assurance → Security Assurance e um novo commit na mesma branch.
+Não reescreva `c22ff5f`." Os findings são
+[ENG-FIND-038](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-038)
+(texto não vazio no banco),
+[ENG-FIND-039](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-039)
+(S1, papel runtime dono das tabelas) e
+[ENG-FIND-040](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-040)
+(`TokenManagementTest` instável), os três OPEN.
+
 Três Actions, sem rota, permission nem Policy (T04):
 
 | Action | De → para | Grava | Evento |
@@ -87,7 +110,8 @@ Três Actions, sem rota, permission nem Policy (T04):
 | Regra | Onde |
 |---|---|
 | Só os pares do lifecycle; `completed` e `cancelled` são finais (A1) | `AssessmentStatus::canTransitionTo()` nas Actions (409) e o trigger |
-| `cancel` exige motivo (A2) | parâmetro obrigatório e `assessments_cancellation_check`; os dois aceitam motivo em branco (U5, aberto) |
+| `cancel` exige motivo (A2); motivo vazio depois do `trim()` é 422, e o motivo válido é gravado como veio (U5/S2) | parâmetro obrigatório e `CancelAssessment`, antes de qualquer lock ou leitura; o `assessments_cancellation_check` exige só `NOT NULL` e ainda aceita motivo em branco ([ENG-FIND-038](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-038)) |
+| `start` com `authorized_scope` do Environment vazio depois do `trim()` é 422 (U5/S2) | `StartAssessment`, lido da linha travada do Environment, depois do responsável e antes da cópia; o banco não tem CHECK (ENG-FIND-038) |
 | Ancestral arquivado (Project, Application, especificação ou Environment) congela as três transições; restaurar libera (A3, U3) | `AssessmentLock`, com as exceções de lifecycle de cada modelo (409) |
 | Responsável do Environment com membership ativa para iniciar (A3, U2) | `StartAssessment`, relido em `FOR SHARE` (409) |
 | Janela obrigatória para iniciar, com as duas pontas incluídas (decisão C, U1); concluir e cancelar não olham a janela | `StartAssessment` (409) |
@@ -125,15 +149,16 @@ confere e o SHA-256 no `assessment_started`.
 | Teste | Casos | O que prova |
 |---|---|---|
 | `Unit/.../AssessmentStatusTest` | 16 | a matriz de transições do enum, escrita à mão |
-| `AssessmentTransitionTest` | 56 | as três Actions: caminhos felizes com auditoria exata; a cópia lida da linha travada do Environment, não do modelo já carregado; ator com membership em outra organização também; as 8 transições proibidas (409, nada gravado, nada auditado); janela ausente, fora e nas pontas; responsável inativo; os 4 ancestrais arquivados × 3 transições e o restore; concluir e cancelar depois da janela; editar o Environment depois do início; ordem e modo dos locks pelo query log; rollback quando a auditoria falha; outro tenant e ator sem membership |
+| `AssessmentTransitionTest` | 67 | as três Actions: caminhos felizes com auditoria exata; motivo `""`, `"   "` e `"\n\t"` recusado com 422 em `draft` e em `in_progress`, sem gravar nem auditar; motivo em branco num assessment `completed` também é 422, não 409 (a checagem vem antes do estado); motivo válido com espaços em volta gravado como veio; escopo do Environment `""`, `"   "` e `"\n\t"` (gravado por `DB::table`) recusado com 422 no `start`, com o Environment já carregado com o escopo válido; a cópia lida da linha travada do Environment, não do modelo já carregado; ator com membership em outra organização também; as 8 transições proibidas (409, nada gravado, nada auditado); janela ausente, fora e nas pontas; responsável inativo; os 4 ancestrais arquivados × 3 transições e o restore; concluir e cancelar depois da janela; editar o Environment depois do início; ordem e modo dos locks pelo query log; rollback quando a auditoria falha; outro tenant e ator sem membership |
 | `AssessmentHistoryGuardTest` | 27 | o trigger por SQL direto, sempre com colunas que os CHECKs aceitam: pares aceitos, `draft → completed` e `in_progress → draft` recusados, 10 alterações de linha final, as 7 colunas congeladas, o congelamento no mesmo UPDATE que encerra, `draft` e título editáveis; SQLSTATE `55000` |
 | `AssessmentEntrypointTest` | 1 | nenhuma referência a `start` e `complete` fora das próprias classes |
 
 O `AssessmentIntegrityTest` do T02 (60 casos) passa sem alteração. Suíte
-completa, depois da revisão 1: 1.073 testes (5.146 assertions); `composer lint` e
+completa, depois da rodada 3: 1.084 testes (5.197 assertions); `composer lint` e
 `composer analyse` aprovados. Uma execução anterior teve uma falha fora do escopo,
 `TokenManagementTest` "spends the login budget…", que espera "1800 segundos"
-sem congelar o relógio e recebeu "1799"; passou ao ser repetida.
+sem congelar o relógio e recebeu "1799"; passou ao ser repetida
+([ENG-FIND-040](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-040)).
 
 Migration no `napi_test`: `migrate:fresh` (função e trigger presentes),
 `migrate:rollback --step=1` (os dois somem), `migrate` (voltam). O
@@ -167,6 +192,13 @@ Mutações, cada uma aplicada e revertida por script, com a suíte do arquivo:
 | `start` copia do Environment carregado antes do lock (`$assessment->environment`) | pega (revisão 1, O1) |
 | Busca da membership do ator sem `whereBelongsTo($organization)`, em cada Action | pega, as 3: ator com duas memberships, `sole()` acha 2 registros (revisão 1, O2) |
 | Assessment sem `whereBelongsTo($organization)` | **não pega**, como previsto: o `ProjectTreeLock` recusa o outro tenant antes, e o `whereBelongsTo($environment)` mantém a consulta no tenant. Defesa em profundidade |
+| `cancel` sem a checagem de motivo vazio (G1) | pega, 6 casos (rodada U5/S2) |
+| `start` sem a checagem de escopo vazio (G2) | pega, 3 casos |
+| `cancel` grava o motivo com `trim()` (G3) | pega: o motivo válido com espaços em volta |
+| `cancel` compara `$reason === ''`, sem `trim()` (G4) | pega, 4 casos (`"   "` e `"\n\t"`) |
+| `start` compara o escopo `=== ''`, sem `trim()` (G5) | pega, 2 casos |
+| `cancel` checa o motivo dentro da transação, depois do estado (E1) | pega (rodada 3, EA): o motivo em branco num `completed` |
+| `start` checa o escopo do Environment carregado antes do lock, `$assessment->environment` (E2) | pega (rodada 3, EA), 3 casos; antes de o teste carregar o Environment, sobrevivia |
 
 ### Engineering Gate
 
@@ -182,7 +214,8 @@ Mutações, cada uma aplicada e revertida por script, com a suíte do arquivo:
 | Pacote de máquina de estados, tabela de transições | não (ADR-0015, item 7 e Rationale) | `audit_logs` | enum | não se aplica | não criados |
 | DTO, FormRequest, Policy, rotas, permissions | não antes do T04 | — | — | não se aplica | não criados |
 | Relações de responsável, iniciador e encerrador; `isFinal()` | não: sem consumidor | — | — | não se aplica | não criados |
-| Guarda de INSERT; CHECK contra motivo em branco | não decididos | — | — | não se aplica | não criados (RK1; U5) |
+| Checagem de texto vazio depois do `trim()` no `cancel` e no `start` | sim, decisão do Owner (U5/S2) | o padrão: `ValidationException::withMessages` no `UpdateEnvironment` | `trim()` | não se aplica | criada nas duas Actions, sem classe nova |
+| Guarda de INSERT; CHECK contra texto em branco | não: RK1 aceito; a política de CHECKs é outro finding (U5/S2) | — | — | não se aplica | não criados (RK1; ENG-FIND-038) |
 
 Sem Abstraction Review: o `AssessmentLock` reaplica um padrão existente e o
 lifecycle por estados ainda tem um caso só.
@@ -196,11 +229,32 @@ lifecycle por estados ainda tem um caso só.
   operacional privilegiada, não uma entrada pública para o §6.5. Por ele, as
   Actions são chamáveis; o banco (CHECKs e trigger) continua valendo, mas a
   pré-condição do T06 e do T07 não.
-- **RK3:** o `AssessmentLock` diante do §5.2 da governança; para a
-  Engineering Assurance.
+- **RK3, concluído pela Engineering Assurance na revisão 1:** o
+  `AssessmentLock` aplica o padrão do `ProjectTreeLock` (ancestrais em
+  `FOR SHARE`, alvo em `FOR UPDATE`) e não o generaliza; o §5.2 da governança
+  se mantém.
 - **RK4:** concorrência real verificada só à mão (acima).
-- **U5, aberto para QE e EA:** hoje `CancelAssessment` aceita `""` e `"   "`
-  como motivo, e o banco também, por SQL direto: o CHECK
-  `assessments_cancellation_check` exige só `NOT NULL`. Verificado com um
-  teste temporário, removido em seguida. Nenhuma regra foi acrescentada.
+- **U5/S2, decidido pelo Owner em 2026-12-13 (opção b):** antes,
+  `CancelAssessment` aceitava `""` e `"   "` como motivo, e o banco também,
+  por SQL direto. Agora as Actions respondem 422 ao motivo vazio depois do
+  `trim()` e ao `authorized_scope` vazio depois do `trim()` no `start`. O
+  banco não mudou: o `assessments_cancellation_check` exige só `NOT NULL`, e
+  `environments.authorized_scope` não tem CHECK; a política de texto não vazio
+  no banco é o
+  [ENG-FIND-038](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-038),
+  OPEN. Por SQL direto, um motivo em branco continua possível: um UPDATE
+  para `cancelled` com `""` passa pelo trigger e pelo CHECK (ENG-FIND-038),
+  e um INSERT direto já nasce assim (RK1).
+- **UNKNOWN:** o `trim()` do PHP remove espaço, tab, quebra de linha, `\0` e
+  `\x0B`, não o NBSP nem outros espaços Unicode; um motivo só de NBSP passa
+  pela Action. Por HTTP, o `TrimStrings` usa `Str::trim()`, que remove o
+  NBSP, e o mesmo valor chega vazio e é recusado: as duas camadas divergem
+  (ENG-FIND-038, para a decisão do Owner). Estender a regra seria regra nova,
+  não decidida.
+- **S1, OPEN
+  ([ENG-FIND-039](../../../.engineering/management/ENGINEERING_FINDINGS.md#eng-find-039)):**
+  o papel runtime é dono das tabelas e pode desabilitar o trigger do
+  histórico e o append-only de `audit_logs`. O Owner reconhece a limitação
+  sem aceitá-la como risco permanente; a separação dos papéis de DDL e de
+  runtime fica para task própria.
 - **U4:** o título continua editável depois do `draft` no banco; o T04 decide.
