@@ -34,7 +34,7 @@
 | Role-named FKs | `created_by_membership_id`, `responsible_membership_id`, `imported_by_membership_id`, `owner_user_id`, `assigned_by` | CONVENTION |
 | Booleans | `is_*` / `can_*` | CONVENTION |
 | Constraint names | `<table>_<rule>_check`, triggers `<table>_<rule>` | CONVENTION |
-| Shared trigger functions | prefixed `napi_`: `napi_prevent_tenant_reassignment(cols…)`, `napi_prevent_row_mutation()`, `napi_prevent_audit_log_mutation()` | CONFIRMED |
+| Shared trigger functions | prefixed `napi_`: `napi_prevent_tenant_reassignment(cols…)`, `napi_prevent_row_mutation()`, `napi_prevent_audit_log_mutation()`; table-specific: `napi_guard_assessment_history()` (P4-T03) | CONFIRMED |
 
 ## 3. Time
 
@@ -56,6 +56,7 @@
 | Disable instead of delete | `organization_memberships.status` | CONFIRMED |
 | Append-only (trigger refuses UPDATE/DELETE) | `audit_logs` (except the `SET NULL` of actor/organization), `api_specification_versions`, `api_endpoints` | CONFIRMED |
 | Never deleted (trigger refuses DELETE) | `assessments` | CONFIRMED |
+| History guarded by state (trigger refuses UPDATE out of order, of a final row, or of the start after it) | `assessments` (`assessments_history_guard`, P4-T03; UPDATE only) | CONFIRMED |
 | Hard delete allowed | IAM: `profiles`, `menus` (Actions re-check usage under lock), tokens, pivots by cascade | CONFIRMED |
 
 ## 5. Referential integrity
@@ -112,8 +113,8 @@ data is columnar.
 | `DB::transaction` around every write use case | 41 of 42 Actions | CONFIRMED |
 | Event + audit row inside the same transaction | all `Auditable` events (sync listener) | CONFIRMED, `AuditIntegrityTest › undoes … when its audit entry cannot be stored` |
 | Row lock to serialize an invariant | admin profile `FOR UPDATE` (INV-08); Organization `FOR UPDATE` (last owner); target row `FOR UPDATE` in archive/restore | CONFIRMED |
-| Lock order top-down, ancestors `FOR SHARE` | `ProjectTreeLock` (requires an open transaction, throws otherwise) | CONFIRMED |
-| Re-check under lock | `DeleteProfile`, `DeleteMenu`, environment responsible | CONFIRMED |
+| Lock order top-down, ancestors `FOR SHARE` | `ProjectTreeLock` (requires an open transaction, throws otherwise); `AssessmentLock` calls it, then locks the specification and the environment `FOR SHARE` and the assessment `FOR UPDATE` (P4-T03) | CONFIRMED |
+| Re-check under lock | `DeleteProfile`, `DeleteMenu`, environment responsible, assessment responsible at `start` | CONFIRMED |
 | Application lock without DB row | `Cache::lock('api-imports:organization:…', 30)` with no wait → 409 | CONFIRMED |
 | Idempotency by content | `content_sha256` unique per specification | CONFIRMED |
 | Atomic counters | `RateLimiter::increment()` on the `database` cache store | CONFIRMED |
@@ -126,7 +127,7 @@ the project verifies it manually and records it in phase reports
 
 ## 10. Migrations
 
-- 28 migrations, each with `up()` and `down()` (CONFIRMED).
+- 29 migrations, each with `up()` and `down()` (CONFIRMED, P4-T03).
 - Raw SQL (`DB::unprepared`/`DB::statement`) is used for CHECKs and triggers
   next to the Schema builder (CONFIRMED).
 - Since 2026-09-28, no merged migration has been edited; changes are new
@@ -167,10 +168,13 @@ the project verifies it manually and records it in phase reports
 ## 12. Application vs database responsibility
 
 The database owns: existence, tenant coherence, uniqueness, closed sets,
-immutability, append-only history, coherent assessment states.
+immutability, append-only history, coherent assessment states and their
+transition order.
 The application owns: authorization, rules that depend on other rows
 (last owner, last admin, archived ancestor, checklist completeness), quotas
 and locks across requests.
 
-Gaps to watch (UNKNOWN until the related phase): assessment transition order
-and scope freeze are not yet in the database (P4-T03, DOCUMENTED).
+Assessment transition order and the scope freeze are in the database since
+P4-T03 (trigger on UPDATE). Residual accepted by the Engineering Owner on
+2026-12-13 (RK1): a direct INSERT can create a row in any state the CHECKs
+accept; the factories rely on it.
