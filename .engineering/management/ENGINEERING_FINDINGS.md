@@ -55,8 +55,9 @@
 > Alethe Orchestration Skill was integrated, by Engineering Owner decision
 > (D5, [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); it stays OPEN.
 > ENG-FIND-042 (write-mode worker permissions) was recorded by Security
-> Assurance in the same task; it stays OPEN and needs an Engineering Owner
-> decision.
+> Assurance in the same task and decided by the Engineering Owner the same
+> day (option 1 with a controlled pilot of option 3,
+> [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); it stays OPEN.
 
 ## Summary
 
@@ -1413,8 +1414,13 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 
 - **Area:** Security / Engineering tooling
 - **Classification:** CONFIRMED · TECH-DEBT
-- **Status:** OPEN. Not an accepted risk. Engineering Owner decision pending,
-  before the first write-mode Alethe worker.
+- **Status:** OPEN. Not an accepted risk. Engineering Owner decision of
+  2026-12-14 ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)): option 1
+  now, with a controlled pilot of option 3. Stays OPEN until the barrier is
+  proven and reviewed (Owner decision). Recorder's derivation: the review is
+  by independent Security Assurance, and closure needs an Engineering Owner
+  decision ([EXECUTION_MATRIX.md §5](EXECUTION_MATRIX.md#5-worker-authority)
+  note, [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md)).
 - **Evidence:** Security Assurance, AGENT-INFRA-01 (code reading of
   `.claude/skills/alethe/scripts/orchestrate.py`, revision `bcc53a60…`,
   skill version 24; the bypass forms are not demonstrated).
@@ -1440,24 +1446,27 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   permission gate, which is a behavioral or classifier gate, not a technical
   barrier: the same push, merge and ruleset capability through the `gh`
   keyring and the git credential manager exists on the Agent-tool path too.
-  The decision compares these real gates.
+  The 2026-12-14 decision was taken on these real gates.
 - **Mitigation today:** [EXECUTION_MATRIX.md §5 and §11.3](EXECUTION_MATRIX.md#5-worker-authority):
-  no write-mode Alethe worker runs until the Engineering Owner decides this
-  finding; Alethe is used only for read-only units; implementers run as
-  Agent-tool instances. Read-only Alethe units use the Haiku `dontAsk`
-  path (technical allowlist Read, Grep, Glob) until plan mode is verified or
-  this finding is decided; a non-Haiku read-only unit needs a reason in the
-  hand-off.
-- **Options (Engineering Owner decision pending):**
+  no write-mode Alethe worker runs while the only barrier against push,
+  merge, ruleset and other remote actions is behavioral; Alethe is used only
+  for read-only units; implementers run as Agent-tool instances. Read-only
+  Alethe units use the Haiku `dontAsk` path (technical allowlist Read, Grep,
+  Glob) until plan mode is verified, or read-only units run under the
+  option-3 barrier approved by the Engineering Owner (EXECUTION_MATRIX §5);
+  a non-Haiku read-only unit needs a reason in the hand-off.
+- **Options (decided 2026-12-14: option 1 with a pilot of option 3; text
+  kept for history):**
   1. Alethe stays read-only until a technical barrier exists; implementers
      run as Agent-tool instances, as today (Security Assurance
-     recommendation now).
+     recommendation now). **Chosen.**
   2. Write workers only with `isolate: true` plus an extended user-policy
      `trust.deniedCommands` (keeping the defaults): defense in depth only,
      still bypassable.
   3. A real barrier: the worker runs under an OS identity or sandbox without
      the `gh` keyring or git credentials, in a checkout outside the
-     repository tree (Security Assurance: a controlled pilot).
+     repository tree (Security Assurance: a controlled pilot). **Chosen as
+     a controlled pilot, in parallel.**
   - None of options 1–3 removes the `gh` keyring and git credential
     capability from the lead and Agent-tool path that option 1 relies on;
     option 3 protects Alethe workers only. Path-independent measures the
@@ -1467,9 +1476,31 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     user settings (`--setting-sources user`), to Alethe workers too (an
     inference, untested; still prefix rules that can be bypassed like
     option 2); (b) narrowing or removing the `gh` login on the work
-    machine. Options for the Owner, not decisions.
-- **Requires Human Decision:** YES (security boundary of the engineering
-  tooling).
+    machine. Options for the Owner, not decisions; the 2026-12-14 decision
+    does not choose them.
+- **Next step:** the option-3 pilot runs as a separate governed task
+  (proposed id AGENT-INFRA-02, not started) or an explicitly governed
+  subtask, with: a threat model; the isolation mechanism; the effective
+  permissions; negative proof that GitHub and `gh` are unreachable; proof
+  that controlled local write still works; rollback; independent Security
+  Assurance. The experimental worker may at most edit the authorized
+  workspace or branch and produce the hand-off or commit per Governance. It
+  must have no capability for `git push`, `git merge`, `gh pr merge`,
+  changing branch protection or rulesets, accessing GitHub credentials,
+  accessing secrets or `.env`, or operating production. Security Assurance
+  expectation (not the Owner's text): negative proof for every item of that
+  list, not only GitHub and `gh`: the `gh` keyring, the git credential
+  manager, `.env` and secret files, and production. Recorder's note: under
+  [GOVERNANCE.md §10](GOVERNANCE.md#10-working-agreements) only the
+  Engineering Manager commits, so a commit by a pilot worker needs an
+  explicit Engineering Owner decision in the pilot task; the pilot framing
+  must state which rule applies. This is recorded, not decided. A command
+  deny list may exist only as additional defense, never as the primary
+  control.
+- **Requires Human Decision:** YES. The decision above was taken; closing the
+  finding needs the pilot's evidence, its independent Security Assurance
+  review and an Engineering Owner decision (security boundary of the
+  engineering tooling).
 
 ---
 

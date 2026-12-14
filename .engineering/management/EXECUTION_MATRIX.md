@@ -99,7 +99,7 @@ the class; lowering the class to save cost is not a reason to skip a review.
 | Role or work | Default worker |
 |---|---|
 | Engineering Manager | strong Claude |
-| Backend Engineer | Codex; Claude Sonnet while Codex is unavailable; both only as write-mode workers after ENG-FIND-042 is decided, otherwise an Agent-tool instance |
+| Backend Engineer | Codex; Claude Sonnet while Codex is unavailable; both as write-mode workers only under the option-3 barrier, once the Engineering Owner approves it (§5); otherwise an Agent-tool instance |
 | Quality Engineer | medium Claude |
 | Engineering Assurance | strong Claude |
 | Security Assurance | strong Claude |
@@ -107,8 +107,9 @@ the class; lowering the class to save cost is not a reason to skip a review.
 | Explore / code search | economical read-only worker |
 | Mechanical documentation | economical worker |
 
-Write work (any row) runs as Agent-tool instances until
-[ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042) is decided (§5).
+Write work (any row) runs as Agent-tool instances unless it runs under the
+option-3 barrier of [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042),
+approved by the Engineering Owner (§5).
 
 - These are defaults. The Engineering Manager may depart from them with a
   reason in the hand-off.
@@ -119,10 +120,11 @@ Write work (any row) runs as Agent-tool instances until
 - Codex is the V1 default implementation worker only when it is available.
   Engineering Owner decision of 2026-12-14: it is not installed in this
   environment, so Claude workers are used until it is. The Backend Engineer
-  default (Codex) stays documented as the target once
-  [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042) is decided; until
-  then no implementer runs as a write-mode orchestration worker, and
-  implementation runs as an Agent-tool instance (§5, §11.3).
+  default (Codex) stays documented as the target for write-mode workers
+  under the option-3 barrier of
+  [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042), once the Engineering
+  Owner approves it (§5); until then implementation runs as an Agent-tool
+  instance (§11.3).
 - The Engineering Manager records the chosen route (worker, Execution Class
   and the model id actually used, not only the tier; the tier-to-model
   mapping lives in local tool policy) in the hand-off. Model ids used in the
@@ -142,10 +144,19 @@ Write work (any row) runs as Agent-tool instances until
   that §8 serializes and that is reverted afterwards, with the result in the
   hand-off.
 - A worker never approves its own work (ENG-009).
-- **No write-mode orchestration worker runs until the Engineering Owner
-  decides [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042)** (Engineering
-  Manager rule, restricting only). Until then the orchestration tool is used
-  only for read-only units, and implementers run as Agent-tool instances.
+- **No write-mode orchestration worker runs while the only barrier against
+  push, merge, ruleset and other remote actions is behavioral**
+  ([ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042); Engineering Owner
+  decision of 2026-12-14, [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)).
+  Lifting the ban needs the Engineering Owner to approve the option-3 pilot
+  after its independent Security Assurance review; Recorder's note: the
+  approver is derived from [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md) (a
+  security-boundary change is APPROVAL REQUIRED), not the Owner's words.
+  After that, a write-mode worker runs only under the isolation the pilot
+  proved. A write-mode worker in the default configuration (pre-approved
+  shell, keyring and git credentials reachable) stays forbidden. Until then
+  the orchestration tool is used only for read-only units, and implementers
+  run as Agent-tool instances.
 - In V1, review roles that must run tests or database probes (Quality
   Engineer, Engineering Assurance, Security Assurance) are not run as
   orchestration-tool workers; they run as separate Agent-tool instances
@@ -302,20 +313,30 @@ its folder compared with the revision in `skills-lock.json`.
   again on every machine and after local state is deleted. `mode show` must
   report `"on": false`.
 - The plugin and its hook are not installed and are not part of V1.
-- Engineering Manager rule (restricting only): until plan mode is verified or
-  [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042) is decided, read-only
-  Alethe units use the Haiku `dontAsk` path (technical allowlist Read, Grep,
-  Glob). A non-Haiku read-only unit needs a reason recorded in the hand-off.
+- Engineering Manager rule (restricting only): until plan mode is verified,
+  or read-only units run under the option-3 barrier approved by the
+  Engineering Owner (§5;
+  [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042)), read-only Alethe
+  units use the Haiku `dontAsk` path (technical allowlist Read, Grep, Glob).
+  A non-Haiku read-only unit needs a reason recorded in the hand-off; that
+  barrier removes remote authority and secret access, not workspace writes,
+  so a non-Haiku read-only unit still records its reason.
 - V1 scope of use: read-only units only (scouting, documentation and static
-  review). No write-mode worker runs until the Engineering Owner decides
-  [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042); implementers run as
-  Agent-tool instances, as before. Quality Engineer, Engineering Assurance
-  and Security Assurance units that run tests or database probes do not run
-  as Alethe workers in V1 either: they run as separate Agent-tool
-  instances, one after another (§8). Reasons: the shell and credential
-  exposure of write-mode workers (§11.4), the missing read-only-with-shell
-  mode (§11.4) and the unenforced concurrency rule (§8). Changing this
-  needs a new decision.
+  review). No write-mode worker runs until the Engineering Owner approves the
+  option-3 pilot of [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042), and
+  afterwards only under the barrier it proved (§5, including its Recorder's
+  note; Owner decision of 2026-12-14); implementers run as Agent-tool
+  instances, as before. A command deny list is never the primary control,
+  only additional defense. For P4-T04, V1 Alethe may be used for scouting,
+  code and documentation exploration, read-only reviews (static review
+  units), evidence aggregation and other E0/E1 units that do not need to
+  write; P4-T04 implementation stays outside Alethe workers. Quality
+  Engineer, Engineering Assurance and Security Assurance units that run
+  tests or database probes do not run as Alethe workers in V1 either: they
+  run as separate Agent-tool instances, one after another (§8). Reasons: the
+  shell and credential exposure of write-mode workers (§11.4), the missing
+  read-only-with-shell mode (§11.4) and the unenforced concurrency rule
+  (§8). Changing this needs a new Engineering Owner decision.
 - Where the skill's own text says it should be used proactively or by
   default, this file prevails (§1).
 
