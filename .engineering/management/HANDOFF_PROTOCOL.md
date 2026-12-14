@@ -2,7 +2,8 @@
 
 > Version 1, 2026-12-06; amended 2026-12-07 with the R4 proposal review
 > routes (§4, ENG-FIND-032); amended 2026-12-09 for the commit authorization
-> of 2026-12-07 (§4, GOV-01). The contract for passing work from one role to the
+> of 2026-12-07 (§4, GOV-01); amended 2026-12-14 for orchestrated results
+> (§3, AGENT-INFRA-01). The contract for passing work from one role to the
 > next. Authority: Level 7 ([GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)),
 > subordinate to the [Constitution](../constitution/ENGINEERING_CONSTITUTION.md).
 > It formalizes the hand-off package of [WORKFLOW.md §3](WORKFLOW.md#3-hand-off-package).
@@ -107,6 +108,20 @@ Requested Action
 6. **Concise.** Facts, paths, commands and results. No retelling of the
    conversation. Long output is summarized, with the decisive lines kept
    verbatim.
+7. **A worker's raw transcript is not a handoff.** When work runs through an
+   orchestration tool ([EXECUTION_MATRIX.md](EXECUTION_MATRIX.md)), the
+   Engineering Manager converts the worker's result into this protocol
+   before it moves on, and returns an incomplete result under rule 1. While
+   converting, the Engineering Manager checks the result for secrets; if one
+   is found, the hand-off says only "Potential secret detected in <path>.
+   Value intentionally redacted.", and the Engineering Manager follows
+   ENG-001 steps 1–5 (stop; keep the value out of the hand-off and of any
+   tracked content; report; determine exposure, noting that the value
+   already reached the model provider; require rotation: once the value has
+   reached the model provider, exposure is treated as possible, so rotation
+   is required unless the Engineering Owner decides otherwise), then deletes that run's `stdout.log` and Claude session
+   `.jsonl` ([EXECUTION_MATRIX.md §11.6](EXECUTION_MATRIX.md#116-rollback),
+   step 3) after the exposure assessment.
 
 ## 4. Routing
 

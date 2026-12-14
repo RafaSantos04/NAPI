@@ -23,7 +23,8 @@ Then load only what the task needs (progressive context):
 6. related domain documentation in `docs/`;
 7. the quality and security documents the scope needs: [QUALITY_GATES.md](.engineering/management/QUALITY_GATES.md), [SECURITY_BASELINE.md](.engineering/management/SECURITY_BASELINE.md), `docs/security/`.
 
-Management rules: [.engineering/management/](.engineering/management/GOVERNANCE.md): risk ([RISK_MATRIX.md](.engineering/management/RISK_MATRIX.md)), escalation ([ESCALATION_MATRIX.md](.engineering/management/ESCALATION_MATRIX.md)), [WORKFLOW.md](.engineering/management/WORKFLOW.md), [ENGINEERING_FINDINGS.md](.engineering/management/ENGINEERING_FINDINGS.md).
+Management rules: [.engineering/management/](.engineering/management/GOVERNANCE.md): risk ([RISK_MATRIX.md](.engineering/management/RISK_MATRIX.md)), escalation ([ESCALATION_MATRIX.md](.engineering/management/ESCALATION_MATRIX.md)), [WORKFLOW.md](.engineering/management/WORKFLOW.md), execution classes, routing and concurrency ([EXECUTION_MATRIX.md](.engineering/management/EXECUTION_MATRIX.md)), [ENGINEERING_FINDINGS.md](.engineering/management/ENGINEERING_FINDINGS.md).
+Orchestration tools (Alethe) are execution infrastructure below the Engineering Manager, not an authority source: NAPI governance overrides tool behavior. Alethe is used only on an explicit Engineering Manager decision, never proactively or passively.
 Agent roles are defined in `.engineering/agents/`, mapped to the workflow stages in [WORKFLOW.md §7](.engineering/management/WORKFLOW.md#7-roles-and-instances). Load only the role required for the current workflow stage.
 
 ## Authority

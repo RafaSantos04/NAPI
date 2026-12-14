@@ -58,7 +58,13 @@ May decide autonomously:
   that follow from a verdict or a handoff;
 - returning an incomplete handoff ([HANDOFF_PROTOCOL.md §3](../management/HANDOFF_PROTOCOL.md#3-rules));
 - recording a finding in [ENGINEERING_FINDINGS.md](../management/ENGINEERING_FINDINGS.md);
-- INFORM items of [ESCALATION_MATRIX.md](../management/ESCALATION_MATRIX.md).
+- INFORM items of [ESCALATION_MATRIX.md](../management/ESCALATION_MATRIX.md);
+- the Execution Class (E0–E3) and the route of each unit of work, the
+  bounded briefs, and the order of workers that share `napi_test`, following
+  [EXECUTION_MATRIX.md](../management/EXECUTION_MATRIX.md); the route is
+  written in the hand-off. Using an orchestration tool gives this role no new
+  authority: the tool executes routes already decided, and never decides
+  risk, reviewers, Security Assurance, escalations or approvals.
 
 Classification can be challenged by any reviewing role. Raising a level is
 always allowed; lowering it after work started needs the reason in the

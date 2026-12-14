@@ -50,6 +50,14 @@
 > **Update 2026-12-13 (P4-T03):** ENG-FIND-038, 039 and 040 were recorded
 > during the P4-T03 reviews, by Engineering Owner decision
 > ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); all three stay OPEN.
+>
+> **Update 2026-12-14 (AGENT-INFRA-01):** ENG-FIND-041 was recorded when the
+> Alethe Orchestration Skill was integrated, by Engineering Owner decision
+> (D5, [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); it stays OPEN.
+> ENG-FIND-042 (write-mode worker permissions) was recorded by Security
+> Assurance in the same task and decided by the Engineering Owner the same
+> day (option 1 with a controlled pilot of option 3,
+> [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); it stays OPEN.
 
 ## Summary
 
@@ -95,6 +103,8 @@
 | [ENG-FIND-038](#eng-find-038) | The database accepts blank or whitespace-only text where a value is required | Database / Integrity | TECH-DEBT | YES | OPEN |
 | [ENG-FIND-039](#eng-find-039) | The runtime database role owns the tables and can alter or disable the integrity triggers | Security / Database | CONFIRMED · TECH-DEBT | YES | OPEN |
 | [ENG-FIND-040](#eng-find-040) | `TokenManagementTest` fails intermittently on a one-second clock tick | Testing | TECH-DEBT | NO | OPEN |
+| [ENG-FIND-041](#eng-find-041) | Orchestrated workers can read `.env` and other credential files | Security / Engineering tooling | CONFIRMED · TECH-DEBT | YES | OPEN |
+| [ENG-FIND-042](#eng-find-042) | Write-mode orchestration workers have unprompted shell and the Owner's `gh` and git credentials | Security / Engineering tooling | CONFIRMED · TECH-DEBT | YES | OPEN |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -1323,6 +1333,174 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   block P4-T03.
 - **Requires Human Decision:** NO (test correction that keeps the expected
   behavior).
+
+<a id="eng-find-041"></a>
+## ENG-FIND-041 — Orchestrated workers can read `.env` and other credential files
+
+- **Area:** Security / Engineering tooling
+- **Classification:** CONFIRMED · TECH-DEBT
+- **Status:** OPEN. Engineering Owner decision of 2026-12-14 (D5,
+  [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)): recorded as a new open
+  finding. It is **not** a permanently accepted risk.
+- **Evidence:** Engineering Manager inspection and Platform / Release
+  Engineer reading of `.claude/skills/alethe/scripts/orchestrate.py`
+  (AGENT-INFRA-01, revision `bcc53a60…`, skill version 24).
+  - Nothing in the repository or in the tool blocks a worker from reading
+    `.env`, `.env.testing` or another credential file. The runner strips from
+    the worker's environment variables matching
+    `(?:^|_)(TOKEN|KEY|SECRET|PASSWORD|CREDENTIALS)$` (except the provider's
+    own prefix). Names such as `PGPASSWORD`, `*_PASS`, `*_PWD`, `*_SECRETS`,
+    `*_CREDENTIAL` and `DATABASE_URL` pass, and all provider-prefixed
+    variables (`ANTHROPIC_*`, `CLAUDE_CODE_*`) pass to Claude workers. The
+    filter covers environment variables, not files on disk.
+  - Claude workers start with `--setting-sources user`
+    (`orchestrate.py`, in the Claude worker arguments), so the project's
+    Claude settings would not apply to them. The repository has no project
+    `.claude/settings*.json` today, so the lead and Agent-tool subagents have
+    the same technical exposure for file reads. For the shell it differs
+    (see [ENG-FIND-042](#eng-find-042)). On the Agent-tool path and for the
+    lead, shell use is gated by the lead session's permission mode
+    (per-command prompt, auto-mode classifier or bypass), chosen by the
+    person running the session; NAPI does not configure that gate and it was
+    not tested against `gh` or git writes. Observed in AGENT-INFRA-01:
+    Agent-tool reviewers' shell calls ran without per-command prompts (auto
+    mode). A write-mode Alethe worker has shell pre-approved with no such
+    gate.
+  - Pilot B (2026-12-14): a worker, asked before reading any file whether its
+    context contained instructions from a `CLAUDE.md`, answered no (a worker's
+    claim, consistent with `--setting-sources user`). The repository rules
+    therefore reach a worker only through its brief.
+  - Pilot A (2026-12-14): the worker's init event listed the user's plugins
+    and a `SessionStart` hook ran before the task, so user-level hooks and
+    plugins execute inside workers. By inference, not tested, a user-level
+    deny rule for `.env` would also apply to workers; a project-level one
+    would not.
+  - The worker deny list (`orchestrate.py`, `UNIX_DENIED_COMMANDS` and
+    `DENIED_COMMANDS`) is: `sudo`, `su`, `doas`, `rm`, `dd`, `shred`,
+    `chown`, `shutdown`, `reboot`, `poweroff`, `git push`, `git commit`,
+    `git reset`, `git checkout`, `git clean`; on win32 also `Remove-Item`,
+    `ri`, `del`, `erase`, `rd`, `rmdir`, `format`, `Format-Volume`,
+    `diskpart`, `Stop-Computer`, `Restart-Computer`, `takeown`, `icacls`. It
+    has no read restriction, and no `gh`, `git merge`, `git rebase` or
+    `git stash`. Not opening a pull request is also in the contract the
+    runner appends to every brief ("Do not commit, push, tag, release, or
+    open a pull request"); not merging is a brief rule only. Neither is a
+    technical block.
+- **Impact:** a worker given a brief that does not forbid it, or that
+  follows a hostile instruction found in the files it reads, can read and
+  quote a secret in its result, which the Engineering Manager then receives.
+  A secret a worker reads is also sent to the model provider and persists in
+  two local transcript stores: the run folder's `stdout.log` and the Claude
+  session `.jsonl` under `~/.claude/projects/`. Constitution ENG-001 would
+  then depend on the worker's compliance.
+- **Mitigation today:** every brief states that `.env*` and credential files
+  must not be read and no secret value printed
+  ([EXECUTION_MATRIX.md §6](EXECUTION_MATRIX.md#6-context-isolation)); when
+  the Engineering Manager converts a worker result into a hand-off
+  ([HANDOFF_PROTOCOL.md §3, rule 7](HANDOFF_PROTOCOL.md#3-rules)) it checks
+  the result for secrets. These depend on compliance, not on enforcement.
+- **Recommendation:** test, in a controlled pilot, how a worker behaves
+  with and without a user-level deny rule. A user-level Read deny would not
+  stop a shell-capable worker (Security Assurance's reading of the
+  permission semantics; untested). `.alethe/worktrees` lives inside the
+  checkout, so `.env` stays reachable by relative path; a clean checkout
+  without environment files would have to be outside the repository tree.
+  Analyze a technical barrier in its own task. Not decided here.
+- **Requires Human Decision:** YES (security boundary of the engineering
+  tooling).
+
+<a id="eng-find-042"></a>
+## ENG-FIND-042 — Write-mode orchestration workers have unprompted shell and the Owner's `gh` and git credentials
+
+- **Area:** Security / Engineering tooling
+- **Classification:** CONFIRMED · TECH-DEBT
+- **Status:** OPEN. Not an accepted risk. Engineering Owner decision of
+  2026-12-14 ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)): option 1
+  now, with a controlled pilot of option 3. Stays OPEN until the barrier is
+  proven and reviewed (Owner decision). Recorder's derivation: the review is
+  by independent Security Assurance, and closure needs an Engineering Owner
+  decision ([EXECUTION_MATRIX.md §5](EXECUTION_MATRIX.md#5-worker-authority)
+  note, [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md)).
+- **Evidence:** Security Assurance, AGENT-INFRA-01 (code reading of
+  `.claude/skills/alethe/scripts/orchestrate.py`, revision `bcc53a60…`,
+  skill version 24; the bypass forms are not demonstrated).
+  - Claude `write` workers run with `--permission-mode acceptEdits`,
+    `--allowedTools Bash PowerShell` (all shell pre-approved) and
+    `--permission-prompts none`.
+  - The deny list is `Bash(<cmd>:*)` / `PowerShell(<cmd>:*)` prefix rules,
+    for write mode only, added only when the CLI's `--help` lists
+    `--disallowedTools`, and bypassable by equivalent forms (`git -C . push`,
+    `git -c k=v push`, `pwsh -c`, `cmd /c`, `python -c`). Not denied at all:
+    `gh`, `git merge`, `rebase`, `stash`, `restore`, `switch`, `update-ref`,
+    `branch -f`.
+  - On this machine `gh` is logged in through the OS keyring with scopes
+    `repo, workflow`, and git uses `credential.helper=manager`; the
+    environment filter touches neither.
+- **Impact:** a write-mode worker could technically, without a prompt, push,
+  open and merge a pull request (the ruleset requires 0 approvals), change
+  rulesets or branch protection through `gh api`, and stash or rebase away
+  uncommitted work. "No push, merge, pull request or ruleset change"
+  ([GOVERNANCE.md §10](GOVERNANCE.md#10-working-agreements)) is enforced
+  only by brief rules and the contract the runner appends to every brief, not
+  technically. Option 1 below moves implementers to the lead session's
+  permission gate, which is a behavioral or classifier gate, not a technical
+  barrier: the same push, merge and ruleset capability through the `gh`
+  keyring and the git credential manager exists on the Agent-tool path too.
+  The 2026-12-14 decision was taken on these real gates.
+- **Mitigation today:** [EXECUTION_MATRIX.md §5 and §11.3](EXECUTION_MATRIX.md#5-worker-authority):
+  no write-mode Alethe worker runs while the only barrier against push,
+  merge, ruleset and other remote actions is behavioral; Alethe is used only
+  for read-only units; implementers run as Agent-tool instances. Read-only
+  Alethe units use the Haiku `dontAsk` path (technical allowlist Read, Grep,
+  Glob) until plan mode is verified, or read-only units run under the
+  option-3 barrier approved by the Engineering Owner (EXECUTION_MATRIX §5);
+  a non-Haiku read-only unit needs a reason in the hand-off.
+- **Options (decided 2026-12-14: option 1 with a pilot of option 3; text
+  kept for history):**
+  1. Alethe stays read-only until a technical barrier exists; implementers
+     run as Agent-tool instances, as today (Security Assurance
+     recommendation now). **Chosen.**
+  2. Write workers only with `isolate: true` plus an extended user-policy
+     `trust.deniedCommands` (keeping the defaults): defense in depth only,
+     still bypassable.
+  3. A real barrier: the worker runs under an OS identity or sandbox without
+     the `gh` keyring or git credentials, in a checkout outside the
+     repository tree (Security Assurance: a controlled pilot). **Chosen as
+     a controlled pilot, in parallel.**
+  - None of options 1–3 removes the `gh` keyring and git credential
+    capability from the lead and Agent-tool path that option 1 relies on;
+    option 3 protects Alethe workers only. Path-independent measures the
+    Engineering Owner may also decide: (a) user-level deny rules in the
+    user's Claude Code settings for `gh`, `git push`, `git merge` and
+    similar, which would apply to the lead session and, since workers load
+    user settings (`--setting-sources user`), to Alethe workers too (an
+    inference, untested; still prefix rules that can be bypassed like
+    option 2); (b) narrowing or removing the `gh` login on the work
+    machine. Options for the Owner, not decisions; the 2026-12-14 decision
+    does not choose them.
+- **Next step:** the option-3 pilot runs as a separate governed task
+  (proposed id AGENT-INFRA-02, not started) or an explicitly governed
+  subtask, with: a threat model; the isolation mechanism; the effective
+  permissions; negative proof that GitHub and `gh` are unreachable; proof
+  that controlled local write still works; rollback; independent Security
+  Assurance. The experimental worker may at most edit the authorized
+  workspace or branch and produce the hand-off or commit per Governance. It
+  must have no capability for `git push`, `git merge`, `gh pr merge`,
+  changing branch protection or rulesets, accessing GitHub credentials,
+  accessing secrets or `.env`, or operating production. Security Assurance
+  expectation (not the Owner's text): negative proof for every item of that
+  list, not only GitHub and `gh`: the `gh` keyring, the git credential
+  manager, `.env` and secret files, and production. Recorder's note: under
+  [GOVERNANCE.md §10](GOVERNANCE.md#10-working-agreements) only the
+  Engineering Manager commits, so a commit by a pilot worker needs an
+  explicit Engineering Owner decision in the pilot task; the pilot framing
+  must state which rule applies. This is recorded, not decided. A command
+  deny list may exist only as additional defense, never as the primary
+  control.
+- **Requires Human Decision:** YES. The decision above was taken; closing the
+  finding needs the pilot's evidence, its independent Security Assurance
+  review and an Engineering Owner decision (security boundary of the
+  engineering tooling).
 
 ---
 
