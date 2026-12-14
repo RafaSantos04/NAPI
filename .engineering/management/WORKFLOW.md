@@ -6,7 +6,8 @@
 > integration model (§2, §4, §6, §7; ADR-0016, ENG-FIND-001). Amended
 > 2026-12-09: `Quality gates` is a required check of `main` (§2, §4;
 > ENG-FIND-001 resolved). Amended the same day for the commit
-> authorization of 2026-12-07 (§4; GOV-01).
+> authorization of 2026-12-07 (§4; GOV-01). Amended 2026-12-14: routes,
+> briefs and test concurrency (§7; AGENT-INFRA-01).
 > It names **functions**; §7 maps them to the roles of
 > [`.engineering/agents/`](../agents/engineering-manager.md). Handoff format:
 > [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md). Authority: Level 7
@@ -219,6 +220,19 @@ state separately. Role files are never copied per instance.
   ([GOVERNANCE.md §7.2](GOVERNANCE.md#72-security-assurance)). Assurance runs
   in a separate instance or by a person, with only the hand-off package and
   the repository as input.
+- Routes and briefs follow [EXECUTION_MATRIX.md](EXECUTION_MATRIX.md): the
+  Engineering Manager chooses the Execution Class and the worker, and
+  bounds each brief. A role's stage and the reviews the risk level requires
+  do not change with the tool or the worker.
+- Every DB-test worker, as defined in
+  [EXECUTION_MATRIX.md §8](EXECUTION_MATRIX.md#8-concurrency-policy-v1)
+  (implementers, reviewers and the Engineering Manager's gate runs that use
+  `napi_test`), runs sequentially, never at the same time: Quality Engineer,
+  then Engineering Assurance, then Security Assurance database probes
+  (deadlocks and a failed run in P4-T03). Overlap is allowed only for
+  independent read-only sub-units inside a stage, never against the stage
+  order of [HANDOFF_PROTOCOL.md §4](HANDOFF_PROTOCOL.md#4-routing), and
+  their brief forbids running tests.
 - A Quality Engineering verdict does not count as an Engineering Assurance
   verdict, and neither counts as a Security Assurance verdict.
 - At R0 and R1, when no separate Quality Engineering instance is available,

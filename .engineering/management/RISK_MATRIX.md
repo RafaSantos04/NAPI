@@ -9,7 +9,8 @@
 > Assurance functions: [GOVERNANCE.md §7](GOVERNANCE.md#7-independent-assurance).
 > Flow: [WORKFLOW.md](WORKFLOW.md). Escalation: [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md).
 > Updated on 2026-12-09 for the commit authorization of 2026-12-07 (§4;
-> GOV-01).
+> GOV-01). Updated on 2026-12-14: Execution Class is a separate dimension
+> (§1; AGENT-INFRA-01).
 
 ## 1. How to classify
 
@@ -23,6 +24,10 @@
    classification after work started needs the reason written in the report.
 5. The classification and its reason go in the hand-off and in the final
    report.
+6. The Execution Class (E0–E3) of [EXECUTION_MATRIX.md](EXECUTION_MATRIX.md)
+   is a separate dimension: it measures execution cost and capability, never
+   changes the risk level, and never replaces a gate or review of this
+   matrix.
 
 ## 2. Levels
 
