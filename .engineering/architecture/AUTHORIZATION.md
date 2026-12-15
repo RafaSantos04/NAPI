@@ -20,7 +20,7 @@
 | Global permission | `{menu.key}.{view|create|update|delete}` granted by `menu_profiles.can_*` | global |
 | Organization membership | `organization_memberships` row: role + status | one tenant |
 | Organization role | `owner` / `manager` / `member` (`OrganizationRole`) | one tenant |
-| Contextual permission | Closed catalog `OrganizationPermission` (25 keys), granted by the role of an **active** membership | one tenant |
+| Contextual permission | Closed catalog `OrganizationPermission` (30 keys), granted by the role of an **active** membership | one tenant |
 | Tenant context | `OrganizationContext`, set from the `{organization}` route binding; identifies, never grants | one request |
 | Policy | Instance rules, parent chain re-check, anti-escalation, creator rules | per action |
 | Domain invariant | State rules under lock in Actions (last admin, last owner, archived ancestor) | per operation |
@@ -100,6 +100,9 @@ expectation table in `tests/Unit/Domain/Tenancy/Enums/OrganizationRoleTest.php`:
 | `api_specifications.import` | ✓ | ✓ | ✓ |
 | `*.archive` (any record) | ✓ | ✓ | — |
 | `*.archive_own` (tree of a Project the membership created) | ✓ | ✓ | ✓ |
+| `assessments.{view,create,update}` (P4-T04) | ✓ | ✓ | ✓ |
+| `assessments.cancel` (any assessment) | ✓ | ✓ | — |
+| `assessments.cancel_own` (an assessment the membership created) | ✓ | ✓ | ✓ |
 
 Rules (CONFIRMED + DOCUMENTED ADR-0011 item 9, ADR-0012 item 14, ADR-0015 item 19):
 
@@ -109,10 +112,28 @@ Rules (CONFIRMED + DOCUMENTED ADR-0011 item 9, ADR-0012 item 14, ADR-0015 item 1
 - Routes for archive/restore require `*.archive_own` at the middleware layer;
   the Policy then allows `*.archive` (anything) **or** `*.archive_own` plus
   `project.created_by_membership_id === actor's membership id`.
+- `assessments.cancel_own` works like `archive_own`, with ownership by
+  creator instead of by project: the route requires `assessments.cancel_own`
+  (every role holds it), and `AssessmentPolicy::cancel` allows
+  `assessments.cancel` (anything) **or** `assessments.cancel_own` plus
+  `assessment.created_by_membership_id === actor's membership id`. Approved
+  for P4-T04 by Engineering Owner on 2026-12-15 (T2). The catalog has no
+  `assessments.start` or `assessments.complete` until the task that exposes
+  them (GOVERNANCE.md §6.5).
+- Status codes of the assessment routes (Engineering Owner, 2026-12-15, T3,
+  resolving the divergence with the literal ADR-0015 item 19): 404 for a
+  foreign tenant, a resource outside the scope or a missing functional
+  permission; 403 when the contextual Policy denies a resource the caller
+  could reach (`cancel_own` on another member's assessment); 409 for an
+  invalid state; 422 for validation.
+- On a shallow route (`/assessments/{assessment}`, `/api-specifications/{apiSpecification}`)
+  the chain the Policy checks is the route's organization only; the rest of
+  the chain is held by the Action's locks (`AssessmentLock`, `ProjectTreeLock`)
+  and by the composite foreign keys.
 - Policies re-check the whole parent chain (`organization_id`, `project_id`,
   `application_id`) even though scoped bindings already did
   (`ApplicationPolicy::isWithin`, `EnvironmentPolicy::isWithin`,
-  `ApiSpecificationPolicy::isApplicationWithin`).
+  `ApiSpecificationPolicy::isApplicationWithin`, `AssessmentPolicy::create`).
 - Role grants are written as **exclusion lists** (manager/member get every
   catalog key except listed ones). A new key is therefore granted to everyone
   unless excluded; the completeness test

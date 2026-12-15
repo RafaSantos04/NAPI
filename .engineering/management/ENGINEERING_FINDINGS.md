@@ -58,6 +58,11 @@
 > Assurance in the same task and decided by the Engineering Owner the same
 > day (option 1 with a controlled pilot of option 3,
 > [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); it stays OPEN.
+>
+> **Update 2026-12-15 (P4-T04):** ENG-FIND-043 was recorded with the approval
+> of the P4-T04 approach, at the Engineering Owner's request (decision T6,
+> [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); it stays OPEN, for the
+> P4-T08 JUDGE.
 
 ## Summary
 
@@ -105,6 +110,7 @@
 | [ENG-FIND-040](#eng-find-040) | `TokenManagementTest` fails intermittently on a one-second clock tick | Testing | TECH-DEBT | NO | OPEN |
 | [ENG-FIND-041](#eng-find-041) | Orchestrated workers can read `.env` and other credential files | Security / Engineering tooling | CONFIRMED · TECH-DEBT | YES | OPEN |
 | [ENG-FIND-042](#eng-find-042) | Write-mode orchestration workers have unprompted shell and the Owner's `gh` and git credentials | Security / Engineering tooling | CONFIRMED · TECH-DEBT | YES | OPEN |
+| [ENG-FIND-043](#eng-find-043) | The database does not freeze `assessments.title` after the start | Data integrity | CONFIRMED · TECH-DEBT | YES | OPEN |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -1501,6 +1507,42 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   finding needs the pilot's evidence, its independent Security Assurance
   review and an Engineering Owner decision (security boundary of the
   engineering tooling).
+
+<a id="eng-find-043"></a>
+## ENG-FIND-043 — The database does not freeze `assessments.title` after the start
+
+- **Area:** Data integrity
+- **Classification:** CONFIRMED · TECH-DEBT
+- **Status:** OPEN. Not an accepted risk. Recorded at the Engineering Owner's
+  request in the P4-T04 approach decision of 2026-12-15 (T6,
+  [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)): "Registrar como
+  residual/finding que o banco ainda não congela title contra SQL direto
+  depois do início, para reavaliação no JUDGE do P4-T08."
+- **Evidence:** Backend Engineer, P4-T04 (2026-12-15).
+  - `napi_guard_assessment_history()`
+    (`database/migrations/2026_12_13_150114_add_history_guard_to_assessments_table.php`)
+    freezes `authorized_scope`, `authorization_reference`,
+    `responsible_membership_id`, the window and the start columns outside
+    `draft`. `title` is not in its list (P4-T03, U4).
+  - Since P4-T04, `UpdateAssessment` refuses a `PATCH` outside `draft` with
+    409, inside the Action's transaction. That is the only guard: the
+    application rule has no database counterpart, and the Owner approved
+    adding no migration in P4-T04.
+  - A direct `UPDATE assessments SET title = ...` on an `in_progress` row
+    passes the trigger (the status pair is allowed, `title` is not frozen).
+    For a `completed` or `cancelled` row the trigger already refuses any
+    UPDATE ("row is final"), so the gap is the `in_progress` state.
+  - The runtime role owns the tables and can disable triggers anyway
+    ([ENG-FIND-039](#eng-find-039)).
+- **Impact:** the title of an assessment under way can be rewritten by anyone
+  with direct SQL access, with no audit entry, although the API refuses it.
+  The title is a label, not the authorized scope, which stays frozen.
+- **Recommendation:** at the P4-T08 JUDGE, decide whether to add `title` to
+  the frozen columns of the trigger (a new migration; the merged ones are
+  immutable, GOVERNANCE §6.1) or to accept the residual, given that the
+  scope, window and responsible are already frozen.
+- **Requires Human Decision:** YES (database rule and residual risk; decided
+  at the P4-T08 JUDGE).
 
 ---
 

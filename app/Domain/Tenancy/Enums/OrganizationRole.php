@@ -19,7 +19,8 @@ enum OrganizationRole: string
                 OrganizationPermission::ManageMembers,
             ], true),
             // Works on the project tree; archiving is limited to what the
-            // member created (`archive_own`, checked by the Policies).
+            // member created (`archive_own`, and likewise `cancel_own` for assessments,
+            // checked by the Policies).
             self::Member => ! in_array($permission, [
                 OrganizationPermission::UpdateOrganization,
                 OrganizationPermission::ManageMembers,
@@ -27,6 +28,7 @@ enum OrganizationRole: string
                 OrganizationPermission::ArchiveApplications,
                 OrganizationPermission::ArchiveEnvironments,
                 OrganizationPermission::ArchiveApiSpecifications,
+                OrganizationPermission::CancelAssessments,
             ], true),
         };
     }

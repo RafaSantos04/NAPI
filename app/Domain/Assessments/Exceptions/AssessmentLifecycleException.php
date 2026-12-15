@@ -25,6 +25,11 @@ class AssessmentLifecycleException extends DomainException
         return new self($assessment, "The assessment cannot go from {$assessment->status->value} to {$target->value}.");
     }
 
+    public static function notDraft(Assessment $assessment): self
+    {
+        return new self($assessment, "The assessment can only be edited in draft, not in {$assessment->status->value}.");
+    }
+
     public static function windowMissing(Assessment $assessment): self
     {
         return new self($assessment, 'The assessment has no authorized window.');
