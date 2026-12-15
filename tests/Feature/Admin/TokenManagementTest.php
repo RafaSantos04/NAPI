@@ -62,6 +62,9 @@ describe('Password confirmation before issuing a token', function () {
     });
 
     it('spends the login budget shared with the API and the admin form', function () {
+        // The 30-minute window starts at the first failed attempt and the message
+        // is the time left in it, so a second tick would turn 1800 into 1799.
+        $this->freezeSecond();
         Sleep::fake();
         $password = Str::password();
         $admin = adminUser(['password' => $password]);
