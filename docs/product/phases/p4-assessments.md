@@ -11,7 +11,7 @@
 | T01 | ADR-0015 com lifecycle, escopo autorizado, checklist e permissões; seis decisões confirmadas pelo usuário em 2026-12-02 | concluída |
 | T02 | tabela `assessments` (FKs compostas, CHECKs, triggers), model, enum e factory | concluída (2026-12-02) |
 | T03 | transições por Actions e `napi_guard_assessment_history()` | implementada (2026-12-13), em revisão |
-| T04 | permissões `assessments.*`, Policy e API | — |
+| T04 | permissões `assessments.*`, Policy e API | implementada (2026-12-15), em revisão |
 | T05 | testes de lifecycle e isolamento | — |
 | T06 | autorização e escopo: cópia e confirmação por hash | — |
 | T07 | checklist | — |
@@ -257,4 +257,215 @@ lifecycle por estados ainda tem um caso só.
   histórico e o append-only de `audit_logs`. O Owner reconhece a limitação
   sem aceitá-la como risco permanente; a separação dos papéis de DDL e de
   runtime fica para task própria.
-- **U4:** o título continua editável depois do `draft` no banco; o T04 decide.
+- **U4:** o título continua editável depois do `draft` no banco. O T04 decidiu a regra na Action (T6, abaixo); o banco continua sem congelá-lo (ENG-FIND-043).
+
+
+## T04 — API e Policies (2026-12-15)
+
+Abordagem aprovada pelo Engineering Owner em 2026-12-15, antes da
+implementação (R3: semântica de autorização, tenancy e contrato público). O
+texto do Owner está no §13 de
+[GOVERNANCE.md](../../../.engineering/management/GOVERNANCE.md#13-decision-log).
+Nenhuma migration; `composer.json`, `composer.lock` e `package.json` intactos.
+
+### Decisões (T1 a T10)
+
+| # | Decisão |
+|---|---|
+| T1 | Cinco rotas: criar, listar, mostrar, `PATCH` e `cancel`. Cinco permissions: `assessments.view`, `create`, `update`, `cancel` e `cancel_own`. `start` e `complete` não têm rota nem permission até a task que os expõe (§6.5 da governança). |
+| T2 | `cancel` segue `archive_own`: a rota exige `assessments.cancel_own` (os três papéis); a Policy aceita `assessments.cancel` (owner e manager) ou `cancel_own` quando `created_by_membership_id` é a membership de quem chama. O member tem view, create, update e `cancel_own`. |
+| T3 | 404 na camada de permissão e de tenant (tenant estrangeiro, recurso fora do escopo, falta de permissão funcional); 403 quando a Policy contextual nega um recurso que o caller podia alcançar; 409 para estado inválido (`AssessmentLifecycleException` e ancestrais arquivados); 422 para validação. **Resolve a divergência com a leitura literal do item 19 do ADR-0015 (Proposed).** |
+| T4 | Rotas rasas (item 20): `POST` aninhada no Environment; `GET` lista, `GET` e `PATCH` por id, `POST .../cancel`, todas sob `/organizations/{organization}`. `{assessment}` é limitado à organização (relação `Organization::assessments`). Filtros `status`, `environment`, `application`; id de outro tenant dá lista vazia. 15 por página, envelope `{data, meta}`, do mais novo ao mais antigo (`created_at`, depois `id`). |
+| T5 | Criação: `title` (obrigatório, até 150), `api_specification_version_id` (versão de uma especificação **da mesma Application e organização**, senão 422), janela opcional com `authorized_until` depois de `authorized_from`. Project, Application, Environment e especificação ativos, senão 409. Nasce `draft`, com a membership de quem cria. Environment e versão não mudam depois e o `PATCH` não os aceita. |
+| T6 | `PATCH` edita título e janela só em `draft`; fora dele, 409 lançado na Action. Sem migration: o banco não congela `title` (ENG-FIND-043). |
+| T7 | `title` até 150 e `cancellation_reason` até 2000. O 2000 é decisão explícita do Owner para o contrato do T04, não consequência do schema (coluna `text`). |
+| T8 | Em `draft`, o `show` traz o `authorized_scope`, a `authorization_reference` e o responsável **atuais** do Environment; depois do `start`, a cópia do próprio assessment (item 10). Sem hash (T06). `cancellation_reason` aparece no resource. Um rascunho cancelado antes do início mostra escopo, referência e responsável `null`, pois a cópia nunca foi gravada. |
+| T9 | `assessment_created` e `assessment_updated` na transação da Action, como `environment_updated` (só nomes de campos). `cancellation_reason` nunca entra na trilha; `notes` é o campo do checklist do T07 (ADR-0015, item 21), que o T04 não tem. |
+| T10 | Sem migration de índice; medição abaixo. |
+
+Leituras do Engineering Manager (EM) dentro das decisões, sem regra de produto
+nova e que não são decisões do Owner:
+
+- **Leitura do EM, rodada 2 (não é decisão do Owner):** o texto aprovado de T5
+  tem duas cláusulas em conflito: "a versão da especificação (obrigatória, de
+  uma especificação ativa da mesma Application; se não for, 422)" e "Exige
+  Project, Application, Environment e especificação ativos; se não, 409". O EM
+  resolveu o conflito dentro do texto aprovado a favor do 409, pelos itens 5 e
+  9 do ADR-0015 e pelo precedente A3 (ancestral arquivado congela com 409): a
+  especificação **arquivada** é 409, e o 422 vale só para versão de outra
+  Application, de outro tenant ou inexistente. O Owner é informado na entrega e
+  pode mudar (uma condição em `CreateAssessment`).
+- **Leitura do EM, rodada 2, sob o API_CONTRACT (datas em ISO-8601 UTC):** a
+  janela aceita ISO-8601 com offset e vale pelo **instante**. O `after:` do
+  FormRequest compara os instantes com offset da entrada original; depois o DTO
+  converte para UTC, a `UpdateAssessment` confere a ordem de novo contra o valor
+  guardado e o banco grava o mesmo instante. Sem offset, a data é lida como UTC,
+  o fuso da aplicação.
+- **Leitura do EM, rodada 4 (limite técnico de entrada):** depois da conversão
+  para UTC, o instante tem de estar entre `0001-01-01T00:00:00Z` e
+  `9999-12-31T23:59:59Z`; fora disso, 422 com erro no campo, no `POST` e no
+  `PATCH` (regra `StorableInstant`). Sem isso, o PostgreSQL (ano 0) e o cast do
+  Eloquent (ano 10000) davam 500.
+- **Leitura do EM, rodada 5 (limite técnico de entrada, sob o API_CONTRACT):**
+  `authorized_from` e `authorized_until` aceitam só ISO-8601: a data
+  `YYYY-MM-DD` ou o `YYYY-MM-DDTHH:MM:SS`, com fração opcional e `Z`, `±HH:MM`
+  ou nenhum offset (lido como UTC), em data real do calendário. Ano de cinco
+  dígitos, `@timestamp`, texto livre e separador por espaço dão 422; antes, a
+  regra `date` os aceitava e deslocava o instante em silêncio (`99999-01-01`
+  virava 2009-01-01T00:00Z). A API ainda não foi publicada, então não há
+  cliente a quebrar.
+- **Leitura do EM, rodada 7 (limite técnico de entrada):** o valor da janela
+  tem de ser string JSON (número, decimal e booleano dão 422), pela regra
+  `string` e pela própria `StorableInstant`, e o offset tem horas 00-23 e
+  minutos 00-59 (`+24:00` dá 422, fora da RFC 3339). Antes, um número passava
+  pela `date`, era convertido em texto pelo DTO e lido pelo PHP: `999912312400`
+  dava 500 (ano 10000) e `202601011260` gravava o ano 1260. Também na rodada 7,
+  `AssessmentLifecycleException` entrou no `dontReport`, como as demais 409 de
+  domínio, para que um member não encha o log com traces.
+- A listagem usa o mesmo resource do `show`, com o Environment em eager load
+  para os rascunhos; o `authorized_scope` aparece nela para quem já lê o
+  Environment (`environments.view` é de todos os papéis; vale enquanto isso
+  for verdade).
+- T8: um rascunho **cancelado antes do início** mostra `authorized_scope`,
+  referência e responsável `null` (a cópia do assessment, que nunca foi
+  gravada), não os do Environment; o escopo atual só aparece enquanto o status é
+  `draft`.
+
+### Verificação adversarial
+
+Cada decisão foi contestada por ao menos um cenário concreto, em teste Pest
+com token bearer real (`tests/Feature/Assessments/AssessmentApiTest.php`,
+salvo indicação).
+
+| Decisão | Cenário adversarial | Resultado (teste) | Por que a opção se mantém | O que faria escolher a alternativa |
+|---|---|---|---|---|
+| T1 | `POST .../start` e `.../complete` no assessment de um owner; `DELETE`; varredura das rotas com "assessments" | 404, 404, 405, e só as cinco rotas existem (`has no start, complete or delete route`); `AssessmentEntrypointTest` segue verde | §6.5 e decisão do Owner de 2026-12-06: nada alcançável antes do T06 e do T07 | a integração do T06 e do T07, com aprovação do Owner para alterar o teste de entrada |
+| T1, T2 | matriz por papel, incluindo `start` e `complete` | `grants view, create, update and cancel_own to every role...`; `OrganizationRoleTest` (cinco linhas e o catálogo exaustivo) | catálogo explícito, sem herdar grant pela lista de exclusões | decisão de produto de dar `cancel` ao member |
+| T2 | member cancela o assessment de outro member (com motivo válido e com motivo em branco) | 403 e nada muda (`answers 403 to a member cancelling another member's assessment...`) | mesmo padrão de `archive_own`; quem criou governa o que criou | uma permission única `cancel`: o member perderia o cancelamento do próprio rascunho |
+| T2 | owner e manager cancelam o de outro | 200 (`lets an owner and a manager cancel any assessment...`) | ADR-0015, item 18 | dar o cancelamento de qualquer assessment só ao owner, se o manager não for de confiança para isso; nada nos dados atuais indica |
+| T3 | assessment da org B pela URL da org A (`show`, `PATCH`, `cancel`), com o token do owner de A e com o do owner de B | 404 nos seis (`returns 404 for an assessment of another organization on every route`); idem sem membership e administrador global (`returns 404 to a non-member and to a global administrator`) | tenant estrangeiro não revela existência (ADR-0006, ADR-0011) | 403 em vez de 404 para tenant estrangeiro, se o produto abrir mão de esconder a existência; contraria o ADR-0006 e não há pedido |
+| T3 | Policy sem o route binding, com assessment de outro tenant; ambiente fora da cadeia | `denies an assessment of another organization in the policy...`, `refuses an environment outside the given chain...` | a Policy reconfere o tenant, sem confiar no binding | confiar só no binding, se um refactor garantir a cadeia em outro lugar; hoje a Policy é a segunda trava e custa uma comparação |
+| T3 | negação contextual do `cancel_own`: 403 em vez de 404 | 403 (teste do T2) | o member já lê o assessment (`assessments.view`), então o 403 não revela nada; 404 esconderia um recurso que ele já vê | tratar 404 como regra única (leitura literal do item 19) se o Owner preferir esconder a regra de posse |
+| T4 | filtro `environment` e `application` com id de outro tenant | lista vazia, `meta.total` 0 (`returns an empty list for an environment or application id of another tenant`) | a consulta parte da organização; filtro estrangeiro não casa com nada e não revela se o id existe | 404 para filtro estrangeiro revelaria a existência do id |
+| T4 | 17 assessments, páginas 1 e 2; filtros combinados; filtro inválido | 15 + 2, mais novo primeiro (`lists newest first, 15 per page...`); `filters by status, environment and application`; 422 (`rejects an invalid filter with 422`) | mesmo envelope e tamanho dos demais `index` | `per_page` configurável, se uma tela precisar |
+| T5 | versão de outra Application do mesmo tenant, de outro tenant, inexistente, ausente | 422 e nada gravado (`rejects invalid input with 422 and writes nothing`); a Action recusa mesmo sem o FormRequest (`rechecks that the version belongs to a specification of the application`) | a FK composta já barra no banco; o 422 evita o 500 e a Action revalida sob lock | deixar só a FK composta (um 500 no banco); nunca preferível, pois vaza erro de infraestrutura para o cliente |
+| T5 | Project, Application, Environment e especificação arquivados | 409 e nada gravado (`answers 409 when the project, application, environment or specification is archived`) | invariante de ancestral arquivado (item 9) | 422 para a especificação arquivada, se o Owner ler T5 assim |
+| T5 | corpo com `status`, `organization_id`, `environment_id`, `application_id`, `api_specification_id`, `created_by_membership_id`, escopo e motivo | ignorados: nasce `draft`, na rota, com o autor do token (`creates a draft for the caller, ignoring status...`) | mass assignment fora do `#[Fillable]`; os vínculos vêm da rota e do ator | rejeitar com 422 os campos proibidos em vez de ignorá-los, se o contrato quiser falhar alto; ignorar é o padrão do P2 e do P3 |
+| T5 | janela de fim antes do início, de tamanho zero, data inválida | 422 | o CHECK do banco só dispara com os dois lados; o 422 evita o 500 | deixar o CHECK responder; viraria 500, nunca preferível |
+| T6 | `PATCH` em `in_progress`, `completed`, `cancelled`; ancestral arquivado | 409 e sem auditoria (`answers 409 outside draft, in the action, and changes nothing`; `answers 409 when an ancestor is archived`) | regra na Action, sob lock, no padrão do lifecycle | congelar também no banco (ENG-FIND-043), com migration |
+| T6 | `PATCH` com `status`, `environment_id`, `api_specification_version_id`, `organization_id` | ignorados; só título e janela mudam (`changes the title and the window of a draft...`) | ADR-0015, itens 2 e 7 | aceitar a troca de Environment ou de versão em `draft`, se o produto abrir o rascunho a recomeçar; o item 2 e a decisão D (confirmada) dizem que não |
+| T6 | fim antes do início guardado, só com um dos lados | 422 (`rejects invalid input with 422`) | a comparação usa o valor já guardado | comparar só os campos enviados, se a janela deixar de ser validada contra o guardado; o banco aceitaria um fim antes do início e o CHECK viraria 500 |
+| T7 | título de 151, de 150; motivo de 2001, 2000, vazio, só espaço e ausente | 422, 201 e 200, 422 (`rejects invalid input...`, `accepts a title of exactly 150...`, `rejects a blank, missing or oversized reason...`) | o título tem o `varchar(150)` do banco; o 2000 é do contrato | outro teto, por decisão do Owner |
+| T8 | rascunho com o Environment editado depois; `in_progress` com cópia própria | rascunho mostra o atual; iniciado, a cópia; sem `scope_hash` (`shows the environment's current authorization in draft...`) | item 10 do ADR, confirmado | mostrar sempre a cópia do assessment, se o T06 passar a gravá-la no `draft`; hoje a cópia só nasce no `start` (decisão B) |
+| T8 | assessment cancelado | traz o motivo (`shows the cancellation reason`) | decisão T8 | ocultar o motivo no `show`, se o Owner o tratar como dado sensível de leitura restrita; o T8 aprovou mostrá-lo |
+| T9 | criar, atualizar e cancelar com texto reconhecível | a trilha traz só nomes de campos, sem título nem motivo (`changes the title and the window...`, `lets a member cancel what its membership created, auditing no reason`); `PATCH` sem mudança não audita (`does not audit a request that changes nothing`) | item 21 do ADR | gravar título e motivo na trilha, se a auditoria precisar do texto; o item 21 do ADR e o T9 proíbem por serem texto livre do cliente |
+| T5 (rodada 2) | janela com offset: `-03:00` no `POST` e no `PATCH`; `until` `09:30-04:00` (13:30Z) com `from` 10:00Z guardado; `until` de mesmo instante; instantes invertidos com relógios de parede em ordem | grava e devolve o instante em UTC, 200, 422, 422 (`stores the same instant in UTC...`, `compares instants, not wall-clock times...`, `rejects a window whose instants are reversed...`); achado N1 do QE | um só instante (UTC) para validar, comparar e gravar, como no API_CONTRACT | recusar offset (mudança de contrato, não decidida) |
+| T2, T3 (rodada 2) | Policy `create` com Application de um Project irmão, Project de outra organização e organização trocada | negado nos três (`refuses create when the project, the organization or the application chain...`); a mutação que removia o `project_id` sobrevivia (N2 do QE) | a Policy reconfere a cadeia, sem confiar no binding | nenhuma razoável: remover a trava deixaria a Policy depender do binding, e o teste N2 provou que a mutação passava |
+| T9 (rodada 2) | o payload de `assessment_created` com título e escopo conhecidos | sem nenhum dos dois (assert no teste de criação) | o evento só carrega contexto, ação e sujeito | nenhuma razoável: gravar título ou escopo na trilha violaria o item 21 e o T9 |
+| T2, T6 (QE) | qualquer papel com `update` edita rascunho de outro; página além da última | 200 e edição aceita; 200 com `data` vazio | item 18: `update` é de todos, sem `update_own` | uma permission `update_own`, por decisão do Owner |
+| T2 (QE) | manager da org B cancela ou mostra assessment da org A pela URL da org A | 404 nos dois | `cancel_own` por id de membership é a regra aprovada (T2), e a org A não conhece a membership da B | se "criador" tiver de sobreviver à troca de membership, `cancel_own` por id de membership fica estreito demais |
+| T3 (QE) | membership desativada, quem não é membro, administrador global sem membership | 404 | a membership ativa é a base da permission (ADR-0011); sem ela o `permission:` responde 404 antes de tudo | nenhuma razoável: 403 revelaria que o tenant existe |
+| T3 (QE) | token só `read` em POST/PATCH, ou só `write` em GET; sem token; id que não é ULID em show, PATCH e cancel | 403 em cada, nada gravado; 401; 404 sem 500 | a ability do token só estreita o IAM do dono (ADR-0008); 401 sem token é a camada 1 | nenhuma razoável: aceitar um token sem a ability do método quebraria o limite de privilégio do token |
+| T3 (QE) | o 403 só existe no cancel de um member que não criou; o `update` não tem negação contextual | como decidido | a regra é do `cancel_own` (T2); o `update` é de todos os papéis (item 18), sem negação contextual | `PATCH` limitado ao autor: permission `update_own` (questão de desenho, decisão do Owner) |
+| T4 (QE) | `page=99`; `per_page=1000`; `page=abc` | 200 com `data` vazio e `current_page` 99; `per_page` ignorado; página volta a 1 | o `index` padrão do projeto devolve 200 vazio além da última página e fixa 15 por página; o cliente não escolhe o tamanho | clientes que queiram 404 além da última página, ou um `per_page` limitado, se uma tela precisar |
+| T4 (QE) | `status=draft` com id de environment de outro tenant; filtro que não é ULID | lista vazia, total 0; 422 | a consulta parte da organização, então o id estrangeiro não casa e não revela existência; id que não é ULID é erro de formato (422) | 422/404 para id estrangeiro revelaria a existência do id |
+| T6 (QE) | `PATCH` de corpo vazio em rascunho; após cancelar; cancelar duas vezes | 200 sem auditoria; 409; 409 | corpo vazio não muda nada, então não há o que auditar; estado final continua 409 pela Action | auditar a tentativa vazia, se uma investigação precisar de tentativas; hoje a trilha só registra mudança |
+| T6 (QE) | só `until` antes do `from` guardado; só `from` depois do `until` guardado; `until` igual a `from`; título nulo ou em branco | 422 | a comparação usa o valor guardado, e o CHECK do banco só vale com os dois lados; o 422 evita o 500 | nenhuma razoável: aceitar um fim antes do início seria um 500 do CHECK |
+| T6 (QE) | `until` nulo (limpar) | 200, limpo | limpar a janela é permitido em `draft`; ela só é exigida no `start`, que o T04 não expõe | exigir a janela já na criação, se o produto quiser rascunhos sempre iniciáveis; decisão C a deixou para o início |
+| Resíduo (QE) | `PATCH` e `cancel` concorrentes | não executado (exige duas conexões); as duas Actions tomam o `AssessmentLock` `FOR UPDATE` depois dos `FOR SHARE`; desconhecido na execução | a `UpdateAssessment` e a `CancelAssessment` tomam o `AssessmentLock` `FOR UPDATE` depois dos `FOR SHARE`, então o desenho serializa; não foi executado (exige duas conexões) | um teste de concorrência real com duas conexões, se o JUDGE do T08 o exigir; se ele mostrar corrida, o desenho do lock muda |
+| T2 (EA) | member cancela assessment já cancelado de outro member; o seu, já cancelado | 403 (a Policy vem antes do estado); 409 | a Policy decide o alcance antes do lifecycle, então o estado de um assessment alheio não vaza para quem não pode cancelá-lo | 409 antes de 403, se o produto quiser dizer ao member que o assessment alheio já está cancelado; vazaria estado de recurso fora do alcance |
+| T2 (EA) | mutação `&&` trocada por `\|\|` na Policy `cancel` | morta pelo teste do 403 | prova que o teste do 403 pressiona a regra de posse | nenhuma razoável: é evidência da suíte, não uma opção |
+| T4 (EA) | filtro em array (`status[]=`) ou com caixa errada (`DRAFT`) | 422 | o enum é estrito, como nos demais filtros | aceitar caixa mista, se um cliente exigir; amplia o contrato sem pedido |
+| T4 (EA) | `show` e `PATCH` de um rascunho cujo Environment foi arquivado | 200 no `show`, 409 no `PATCH` | ler continua permitido sob ancestral arquivado (item 9) e escrever não | bloquear a leitura, se o Owner quiser esconder o histórico de ancestral arquivado; contraria a regra de leitura do P2 e do P3 |
+| T5 (EA) | datas em ano 1 e em 9999 com offset | eram 500; agora 422 com erro no campo, e os limites internos aceitos (`answers 422 with an error on the field...`, `accepts the first and the last storable second`) | um 500 nunca é preferível; o intervalo é o do PostgreSQL e do cast (EM, rodada 4) | outro intervalo, se o Owner definir uma janela de negócio |
+| T5 (EA) | `authorized_from` = "tomorrow" | 422 | "tomorrow" já dava 422 antes da `StorableInstant`: a regra `date` do Laravel roda `checkdate` sobre o `date_parse`, que não traz mês, dia e ano para texto relativo; a janela é data explícita | aceitar datas relativas, se a UI as enviar; o servidor não é o lugar de resolver "amanhã" |
+| T7 (EA) | título de 150 emojis; de 151 "é" | 201; 422 | `max:150` conta caracteres, não bytes, igual ao `varchar(150)` do PostgreSQL | contar bytes, se a coluna mudar para bytes; não é o caso |
+| T6 (EA) | mutação que removia o `AssessmentLock` do `UpdateAssessment` | morta | prova que os testes dependem do lock sobre os ancestrais | nenhuma razoável: é evidência da suíte |
+| T8 (EA) | rascunho cancelado antes do início | `authorized_scope` `null` | a cópia do assessment nunca foi gravada, então `null` é honesto; mostrar o escopo do Environment faria um assessment cancelado parecer autorizado no escopo atual | mostrar o escopo do Environment até o fim, se o produto quiser; mudaria o item 10 |
+| T8 (EA) | a listagem expõe o escopo do Environment a quem tem `assessments.view` | exposto | vale enquanto `environments.view` for de todos os papéis; o `show` do Environment mostra o mesmo texto | tirar `authorized_scope` da listagem, ou um resource enxuto, assim que `environments.view` deixar de ser universal |
+| T5, T6 (QE) | offsets extremos; só a data; `@1735689600`; ano de cinco dígitos; vazio ou só espaço; fração de segundo | offsets extremos corretos; data = 00:00Z; `@timestamp` era aceito e agora 422; o ano de cinco dígitos deslocava em silêncio e agora 422; vazio limpa o campo; fração truncada ao segundo (`refuses lenient forms with 422...`, `accepts a date, a +14:00 offset and fractional seconds...`, `clears the window when the value is empty`) | um instante só, sem leitura ambígua do PHP, e a API ainda não foi publicada | aceitar `@timestamp` ou texto livre, se um cliente real exigir; o parser do PHP os lê de forma diferente do ISO e desloca o instante |
+| T2 (SA) | um member edita a janela do rascunho de um colega (200) mas não o cancela (403); membro das orgs A e B é julgado pela membership da org da URL | como desenhado (item 18) | sim: a posse é da membership do tenant | `update_own`, se a edição tiver de ser só do autor, ou se a autoria tiver de sobreviver à recriação da membership |
+| T3 (SA) | token só de escrita: cancelar o rascunho de um colega dá 403, um ULID aleatório dá 404 (sinal de existência) | não revela nada além de `assessments.view` | sim: quem cancela já lê | um papel com `cancel_own` sem `view`, ou a ability do token virar fronteira de confidencialidade: 404 também na negação contextual |
+| T4 (SA) | filtro de environment estrangeiro; assessment estrangeiro pela URL da B; valores extremos de `page` | lista vazia; 404; 200 | sim: a consulta parte da organização | permissões por projeto ou environment: a Policy só por organização exporia demais |
+| T8 (SA) | um manager edita ou arquiva o environment depois do rascunho de um member | o escopo novo é visível, o mesmo texto de `environments.view` | sim, enquanto `environments.view` for universal | `environments.view` deixar de ser universal, ou o hash do T06 virar o texto confirmado: proteger o campo ou mostrar só o hash |
+| EM, ISO estrito e intervalo (SA) | um número JSON na janela | era 500 ou deslocamento; agora 422 (`refuses a JSON number, float or boolean...`) | sim: um só formato de entrada | aceitar épocas só por uma regra de inteiro explícita, se um cliente precisar |
+| EM, 409 de especificação arquivada (SA) | versão de uma especificação arquivada de outra Application | 422 (o `exists` filtra primeiro pela Application), sem oráculo entre aplicações | sim: arquivada e estrangeira não se confundem para quem não alcança a outra aplicação | 422 para toda versão recusada, se arquivada e estrangeira tiverem de ser indistinguíveis |
+| T10 | 20 mil linhas numa organização só | ver a medição abaixo | o índice atual abre com `organization_id` | um índice `(organization_id, created_at, id)`, se uma organização passar de alguns milhares |
+
+Mutações do QE: 9 executadas. A M1 (Policy `create` sem o vínculo do Project) sobreviveu e agora é morta pelo teste N2; as outras foram mortas (filtro `application`, máximo de 2000, escopo exibido em rascunho, 409 da especificação arquivada, checagem da janela, member ganhando `cancel`, 409 do environment arquivado e máximo do título no update).
+
+Também cobertos sem decisão própria: membership desativada e quem não é
+membro recebem 404 no `POST`; o cancelamento de um assessment já final e o de
+um com ancestral arquivado dão 409.
+
+### T10 — plano da listagem
+
+`EXPLAIN (ANALYZE)` em `napi_test`, com 20.001 assessments numa única
+organização (o pior caso: todas as linhas casam), `ORDER BY created_at DESC,
+id DESC LIMIT 15`:
+
+| Consulta | Plano | Tempo |
+|---|---|---|
+| só a organização | Seq Scan, filtro `organization_id`, Sort top-N | cerca de 6 ms |
+| organização e status | idem | cerca de 8 ms |
+| organização e Environment | idem | cerca de 8 ms |
+| `count(*)` da paginação | Seq Scan | cerca de 4 ms |
+
+Com tabela pequena e uma organização dona de quase tudo, o planejador prefere
+varrer; o `assessments_environment_index` (`organization_id`,
+`application_id`, `environment_id`) abre com `organization_id` e serve ao filtro
+por organização e por Environment quando há várias organizações. O custo
+cresce de forma linear com os assessments de **uma** organização, não com a
+tabela. Decisão (T10): nenhum índice novo no T04. Reavaliar com um índice
+`(organization_id, created_at DESC, id DESC)` e um por `status` quando uma
+organização passar de alguns milhares de assessments.
+
+### Engineering Gate
+
+| Componente | Precisa existir? | Já existia? | Laravel/PHP/PostgreSQL resolve? | Precisa ser vulnerável de verdade? | Decisão |
+|---|---|---|---|---|---|
+| `AssessmentController` e `AssessmentStatusController` | sim: cinco rotas | `EnvironmentController` e `EnvironmentStatusController` como padrão | — | não se aplica | criados; o `cancel` fica à parte, como o arquivamento |
+| `AssessmentIndexRequest`, `StoreRequest`, `UpdateRequest`, `CancelRequest` | sim: limites `max:` explícitos e `authorize()` | o padrão do Environment | — | não se aplica | criados |
+| `AssessmentResource` | sim: contrato público | `EnvironmentResource` | — | não se aplica | criado |
+| `AssessmentPolicy` | sim: `cancel_own` e a cadeia do tenant | `EnvironmentPolicy` | — | não se aplica | criada e registrada no `AppServiceProvider` |
+| `CreateAssessment`, `UpdateAssessment` | sim, um caso de uso cada (ADR-0007) | `CreateEnvironment` e `UpdateEnvironment` | transação e locks | não se aplica | criadas; o `UpdateAssessment` reusa o `AssessmentLock` |
+| `CreateAssessmentDto`, `UpdateAssessmentDto` | sim: o padrão do domínio, a partir de `validated()` | `*EnvironmentDto` | — | não se aplica | criados |
+| `AssessmentCreated`, `AssessmentUpdated` | sim (ADR-0005) | `AssessmentCancelled` | `Auditable` | não se aplica | criados |
+| `AssessmentLifecycleException::notDraft()` | sim: o 409 do `PATCH` | a mesma exceção | — | não se aplica | método novo, sem regra de transição alterada |
+| `Organization::assessments()` | sim: limita o `{assessment}` | `Organization::apiSpecifications()` | — | não se aplica | criada |
+| Cinco cases em `OrganizationPermission` | sim (T1) | — | — | não se aplica | criados, sem `start` e `complete` |
+| Índice por `status` ou por `created_at` | não: medido (T10) | — | — | não se aplica | não criado |
+| Migration | não (decisão do Owner) | — | — | não se aplica | não criada |
+
+Sem Abstraction Review: o T04 reaplica o padrão do Environment; nenhuma
+interface, base class ou helper novo.
+
+### Resíduos e pontos abertos
+
+- **ENG-FIND-043, OPEN, para o JUDGE do P4-T08:** o banco não congela `title`
+  depois do `start`; só a Action recusa o `PATCH` fora de `draft`. Um UPDATE
+  por SQL direto muda o título de um assessment em andamento sem passar pelo
+  trigger; o de um `completed` ou `cancelled` o trigger já recusa ("row is
+  final"), então só `in_progress` fica exposto. Mitigação atual: nenhuma rota além do
+  `PATCH`; o papel runtime é dono da tabela (ENG-FIND-039).
+- Especificação arquivada no create: 409. Leitura do EM (rodada 2), não
+  decisão do Owner: o texto aprovado de T5 diz "de uma especificação ativa da
+  mesma Application; se não for, 422" e também "Exige Project, Application,
+  Environment e especificação ativos; se não, 409"; o EM resolveu a favor do 409
+  (ADR-0015, itens 5 e 9, e o precedente A3). O Owner é informado na entrega e
+  pode mudar para 422 (uma condição em `CreateAssessment`).
+- **N2 (SA), pré-existente (ENG-FIND-017):** os corpos de 404 diferem
+  (`No query results…` do binding contra `Not found.` da permission).
+- **N3 (SA), pré-existente:** um token só de escrita lê o assessment por um
+  `PATCH {}` vazio; vale para todo `PATCH` sob ability por método HTTP.
+- O `PATCH` não tem checagem contextual de dono: qualquer papel com
+  `assessments.update` edita qualquer rascunho (item 18 dá `update` a todos os
+  papéis, sem `update_own`); observação do QE, como decidido.
+- Uma página além da última responde 200 com `data` vazio (QE), como nas
+  demais listagens.
+- `start` e `complete` seguem sem rota (§6.5); o `AssessmentEntrypointTest` não
+  mudou.
+- A listagem não pagina por cursor nem aceita `per_page`; o tamanho é fixo em 15.
+- Concorrência de `PATCH` e `cancel` simultâneos: ambos tomam o assessment
+  `FOR UPDATE` pelo `AssessmentLock`; verificado só por leitura do código,
+  como o RK4 do T03.

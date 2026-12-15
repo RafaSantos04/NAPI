@@ -42,10 +42,11 @@ development teams and software houses (DOCUMENTED: `docs/product/vision.md`,
   (CONFIRMED: `config/security.php`, `EnsureSecurityLabEnabled`);
 - a **public landing page** at `/` (CONFIRMED: `routes/web.php`, `welcome` view).
 
-Product phase at audit time: **P4 Assessments in progress** (T01 and T02
-done; only the `assessments` table, model and enum exist; no Action, route or
-permission yet). DOCUMENTED: `docs/product/phases/p4-assessments.md`;
-CONFIRMED: `app/Models/Assessment.php`, no `assessments` route.
+Product phase at audit time: **P4 Assessments in progress** (T01 to T04: the
+`assessments` table, model and enum, the transition Actions, and the create,
+list, show, update and cancel routes with `assessments.*` permissions;
+`start` and `complete` have no route). DOCUMENTED: `docs/product/phases/p4-assessments.md`;
+CONFIRMED: `app/Models/Assessment.php`, `routes/api.php` (five `assessments` routes).
 Since P4-T03 (2026-12-13): internal transition Actions and the history
 trigger, still with no route or permission (DOMAIN_MODEL.md §3.5).
 
@@ -123,7 +124,7 @@ Detailed in [DOMAIN_MODEL.md](DOMAIN_MODEL.md). Summary:
 | Tenancy | Organization, Membership, request organization context | Defines the tenant |
 | Projects | Project → Application → Environment | Yes |
 | ApiInventory | ApiSpecification → ApiSpecificationVersion → ApiEndpoint | Yes |
-| Assessments | Assessment (schema and internal transitions, P4 in progress) | Yes |
+| Assessments | Assessment (schema, internal transitions and API, P4 in progress) | Yes |
 | Security (Lab) | Synthetic IDOR / Mass Assignment demonstrations | No (global, flag-gated) |
 | Audit | `audit_logs` written from domain events | Optional `organization_id` |
 
@@ -211,7 +212,8 @@ CONFIRMED in `bootstrap/app.php`:
 - JSON rendering for `api/*` or `expectsJson()`;
 - domain refusals are `dontReport`ed: `LastActiveAdministratorException`,
   `LastActiveOrganizationOwnerException`, `{Project,Application,Environment}LifecycleException`,
-  `ApiSpecificationLifecycleException`, `ApiImportInProgressException` (409),
+  `ApiSpecificationLifecycleException`, `AssessmentLifecycleException`,
+  `ApiImportInProgressException` (409),
   `OpenApiParseException` (422), `TooManyLoginAttemptsException` (429);
 - framework mapping: `AuthorizationException` 403, `ModelNotFoundException`
   404, `ValidationException` 422, `PostTooLargeException` 413,

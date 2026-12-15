@@ -3,6 +3,7 @@
 use App\Domain\ApiInventory\Exceptions\ApiImportInProgressException;
 use App\Domain\ApiInventory\Exceptions\ApiSpecificationLifecycleException;
 use App\Domain\ApiInventory\Exceptions\OpenApiParseException;
+use App\Domain\Assessments\Exceptions\AssessmentLifecycleException;
 use App\Domain\IAM\Exceptions\LastActiveAdministratorException;
 use App\Domain\IAM\Exceptions\TooManyLoginAttemptsException;
 use App\Domain\Projects\Exceptions\ApplicationLifecycleException;
@@ -61,6 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->dontReport(ApplicationLifecycleException::class);
         $exceptions->dontReport(EnvironmentLifecycleException::class);
         $exceptions->dontReport(ApiSpecificationLifecycleException::class);
+        $exceptions->dontReport(AssessmentLifecycleException::class);
         $exceptions->dontReport(ApiImportInProgressException::class);
         // A refused document (422), already in the audit trail.
         $exceptions->dontReport(OpenApiParseException::class);

@@ -91,7 +91,7 @@ administrador global sem membership é negado no tenant, e o perfil global
 | `manager` | ver | tudo, inclusive arquivar qualquer item |
 | `member` | ver | ver, criar, alterar; arquivar só a árvore de um Project que criou (`*.archive_own`, regra da Policy) |
 
-A matriz completa das 25 permissions está em
+A matriz completa das 30 permissions está em
 `tests/Unit/Domain/Tenancy/Enums/OrganizationRoleTest.php` e no
 [ADR-0012](../architecture/decisions/ADR-0012-project-tree-tenant-integrity.md). No P3 entram
 `api_specifications.*` (ADR-0014), com `import` separado de `update`. O
@@ -138,6 +138,8 @@ escolhe o papel de cada membro, não permissões individuais.
 | `GET`, `POST .../applications/{application}/api-specifications`; `GET`, `PATCH .../api-specifications/{apiSpecification}` (P3) | `api_specifications.view`, `api_specifications.create`, `api_specifications.update` contextuais |
 | `POST .../api-specifications/{apiSpecification}/archive`, `.../restore` (P3) | `api_specifications.archive_own` contextual; a Policy decide o alcance |
 | `GET .../api-specifications/{apiSpecification}/versions[/{version}]` (P3-T04) e `.../versions/{version}/endpoints` (P3-T05) | `api_specifications.view` contextual |
+| `POST .../environments/{environment}/assessments`; `GET`, `PATCH .../assessments[/{assessment}]` (P4-T04) | `assessments.create`, `assessments.view`, `assessments.update` contextuais |
+| `POST .../assessments/{assessment}/cancel` (P4-T04) | `assessments.cancel_own` contextual (todo papel a possui); a Policy decide o alcance. Não há rota de `start` nem de `complete` |
 | `POST .../api-specifications/{apiSpecification}/versions` (P3-T04) | `api_specifications.import` contextual, separado de `update` (ADR-0014, decisão 19) |
 
 Perfis padrão:
@@ -172,6 +174,7 @@ apenas o que depende da instância ou do ator:
 | `ProjectPolicy` (P2) | project da Organization da rota; `archive`/`restore`: `projects.archive` alcança qualquer project, `projects.archive_own` só o criado pela membership do usuário (403 nos demais) |
 | `ApplicationPolicy` (P2) | reconfirma a cadeia application → project → Organization sem depender do binding; `archive`/`restore`: `applications.archive` alcança qualquer application, `applications.archive_own` só as de um project criado pela membership do usuário |
 | `EnvironmentPolicy` (P2) | reconfirma environment → application → project → Organization; `archive`/`restore` como em applications, pelo criador do project ancestral; ser o responsável do environment não concede arquivamento |
+| `AssessmentPolicy` (P4-T04) | `cancel`: `assessments.cancel` alcança qualquer assessment, `assessments.cancel_own` só o criado pela membership do usuário (403 nos demais); nas rotas rasas, o assessment pertence à Organization da rota, como na `ApiSpecificationPolicy`; `create` reconfirma environment → application → project → Organization |
 | `ApiSpecificationPolicy` (P3) | listar e criar reconfirmam application → project → Organization; nas rotas rasas, a especificação pertence à Organization da rota; `archive`/`restore` pelo criador do project ancestral, como no P2 |
 
 ## Contexto organizacional (P1)
