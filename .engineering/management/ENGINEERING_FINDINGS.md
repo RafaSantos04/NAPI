@@ -58,6 +58,9 @@
 > Assurance in the same task and decided by the Engineering Owner the same
 > day (option 1 with a controlled pilot of option 3,
 > [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); it stays OPEN.
+>
+> **Update 2026-12-15 (fix-eng-find-040-token-test-clock):** ENG-FIND-040 is
+> RESOLVED: the test freezes the clock; it had also failed in CI on PR #13.
 
 ## Summary
 
@@ -102,7 +105,7 @@
 | [ENG-FIND-037](#eng-find-037) | A cold local `composer analyse` crashes at PHP's default 128M memory limit | Quality / Tooling | TECH-DEBT | YES | RESOLVED 2026-12-10 |
 | [ENG-FIND-038](#eng-find-038) | The database accepts blank or whitespace-only text where a value is required | Database / Integrity | TECH-DEBT | YES | OPEN |
 | [ENG-FIND-039](#eng-find-039) | The runtime database role owns the tables and can alter or disable the integrity triggers | Security / Database | CONFIRMED · TECH-DEBT | YES | OPEN |
-| [ENG-FIND-040](#eng-find-040) | `TokenManagementTest` fails intermittently on a one-second clock tick | Testing | TECH-DEBT | NO | OPEN |
+| [ENG-FIND-040](#eng-find-040) | `TokenManagementTest` fails intermittently on a one-second clock tick | Testing | TECH-DEBT | NO | RESOLVED 2026-12-15 |
 | [ENG-FIND-041](#eng-find-041) | Orchestrated workers can read `.env` and other credential files | Security / Engineering tooling | CONFIRMED · TECH-DEBT | YES | OPEN |
 | [ENG-FIND-042](#eng-find-042) | Write-mode orchestration workers have unprompted shell and the Owner's `gh` and git credentials | Security / Engineering tooling | CONFIRMED · TECH-DEBT | YES | OPEN |
 
@@ -1309,7 +1312,10 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
 
 - **Area:** Testing
 - **Classification:** TECH-DEBT
-- **Status:** OPEN
+- **Status:** RESOLVED
+  - **Resolution:** the test now calls `$this->freezeSecond()` first, as its siblings do, with a comment on why. The assertion stays exact (1800); the product behavior (ADR-0013: `Retry-After` is the time left in the 30-minute window) is correct and unchanged. Test-only change; no production code touched.
+  - **Evidence:** CI occurrence: GitHub Actions run 49582027741 (PR #13, P4-T04, pull_request, 2026-12-15) failed with "1 failed, 1177 passed", "Tente novamente em 1799 segundos". Experiment (temporary, not committed): with `$this->travel(1)->seconds()` before the final request, the unfrozen test fails with 1799; with `freezeSecond()` plus the same travel it also shows 1799 (the travel simulates the real tick); frozen without travel it gives 1800. The fixed test passed 20 of 20 repeated runs of its file. Sweep: every other exact `Retry-After` / "segundos" assertion in `tests/` is already frozen or mocked.
+  - **Date:** 2026-12-15
 - **Evidence:** Backend Engineer, P4-T03 (2026-12-13).
   - `tests/Feature/Admin/TokenManagementTest.php`, "spends the login budget
     shared with the API and the admin form", failed once in a full run:
