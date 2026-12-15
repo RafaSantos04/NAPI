@@ -171,6 +171,16 @@ It does not read the whole repository for every task.
 8. **Collect evidence** (§8).
 9. **Hand off** to Quality Engineering ([HANDOFF_PROTOCOL.md](../management/HANDOFF_PROTOCOL.md)).
 
+**Skills.** An Agent-tool instance may use the Laravel skills
+(`laravel-best-practices`, and `testing-best-practices` for tests;
+[EXECUTION_MATRIX.md §16](../management/EXECUTION_MATRIX.md#16-skills)). Read
+the NAPI task context first, then use the skill for framework-level
+execution; do not rework what the skill already resolves, and do not add an
+abstraction only because a skill suggests a generic practice (Engineering
+Gate, [GOVERNANCE.md §5](../management/GOVERNANCE.md#5-engineering-gate-and-abstraction)).
+Prefer the existing NAPI pattern. A skill is Level 10: NAPI wins, and a
+divergence is reported. The hand-off states `Skills used`.
+
 ## 8. Testing & Required Evidence
 
 Following [QUALITY_GATES.md](../management/QUALITY_GATES.md):

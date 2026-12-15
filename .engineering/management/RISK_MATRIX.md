@@ -10,7 +10,8 @@
 > Flow: [WORKFLOW.md](WORKFLOW.md). Escalation: [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md).
 > Updated on 2026-12-09 for the commit authorization of 2026-12-07 (§4;
 > GOV-01). Updated on 2026-12-14: Execution Class is a separate dimension
-> (§1; AGENT-INFRA-01).
+> (§1; AGENT-INFRA-01). Updated on 2026-12-15: so is Execution Mode (§1;
+> AGENT-INFRA-01B).
 
 ## 1. How to classify
 
@@ -27,7 +28,9 @@
 6. The Execution Class (E0–E3) of [EXECUTION_MATRIX.md](EXECUTION_MATRIX.md)
    is a separate dimension: it measures execution cost and capability, never
    changes the risk level, and never replaces a gate or review of this
-   matrix.
+   matrix. The Execution Mode (READ, WRITE, REVIEW, TEST, SECURITY_PROBE) of
+   the same file is one too, and an Execution Advisory cannot decide the
+   risk level.
 
 ## 2. Levels
 

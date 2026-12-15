@@ -3,8 +3,9 @@
 > Version 1, 2026-12-06; amended 2026-12-07 with the R4 proposal review
 > routes (§4, ENG-FIND-032); amended 2026-12-09 for the commit authorization
 > of 2026-12-07 (§4, GOV-01); amended 2026-12-14 for orchestrated results
-> (§3, AGENT-INFRA-01). The contract for passing work from one role to the
-> next. Authority: Level 7 ([GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)),
+> (§3, AGENT-INFRA-01); amended 2026-12-15 for the Execution Advisory and
+> the Engineering Specialist (§2, §3, AGENT-INFRA-01B). The contract for
+> passing work from one role to the next. Authority: Level 7 ([GOVERNANCE.md §2](GOVERNANCE.md#2-authority-hierarchy)),
 > subordinate to the [Constitution](../constitution/ENGINEERING_CONSTITUTION.md).
 > It formalizes the hand-off package of [WORKFLOW.md §3](WORKFLOW.md#3-hand-off-package).
 > Verdicts: [GOVERNANCE.md §7.3](GOVERNANCE.md#73-verdicts). Risk:
@@ -81,7 +82,7 @@ Requested Action
 | Scope | In and Out. Out lists what was noticed and deliberately left (ENG-005) | no |
 | Work Performed | What this role did, not what the whole task did | no |
 | Files / Areas Affected | Every path changed by this role, or `None (review only)` | yes, for reviews |
-| Decisions Made | Each decision with its authority: a document and level, or the risk level that delegated it. A decision without authority is an escalation, not a decision | yes |
+| Decisions Made | Each decision with its authority: a document and level, or the risk level that delegated it. A decision without authority is an escalation, not a decision. It also carries the route, the Execution Advisory summary with the Engineering Manager's decision and reason, and `Skills used` ([EXECUTION_MATRIX.md §14.5, §16.6](EXECUTION_MATRIX.md#145-engineering-manager-decision)) | yes |
 | Assumptions | Each assumption with how it can be checked. An unverifiable assumption that changes behavior is an escalation (ENG-007) | yes |
 | Evidence | Commands with their results, and what did not run and why (ENG-008, ENG-010) | no |
 | Quality Gates | Each REQUIRED gate with its result, `not run` and the reason, or `N/A` and the reason ([QUALITY_GATES.md](QUALITY_GATES.md)) | no |
@@ -122,6 +123,17 @@ Requested Action
    is required unless the Engineering Owner decides otherwise), then deletes that run's `stdout.log` and Claude session
    `.jsonl` ([EXECUTION_MATRIX.md §11.6](EXECUTION_MATRIX.md#116-rollback),
    step 3) after the exposure assessment.
+8. **Advisory and Specialist output.** An Execution Advisory is
+   recommendation, not authority. The hand-off that uses one states, in
+   **Decisions Made**, its summary, the Engineering Manager's decision
+   (ACCEPTED, ADJUSTED or REJECTED, with the reason for the last two) and
+   `Skills used: <names>` or `Skills used: None`; a personal or plugin skill
+   is also recorded as `Local capability: <name>, not reproducible`. The
+   protocol has no new field for them. A consultation of an Engineering
+   Specialist returns this format with `Verdict: N/A`, never a verdict. A role that used a Specialist result names it in
+   **Decisions Made**, and the Engineering Manager passes it to the later
+   reviewers as evidence
+   ([EXECUTION_MATRIX.md §17](EXECUTION_MATRIX.md#17-engineering-specialist)).
 
 ## 4. Routing
 
@@ -133,6 +145,7 @@ Requested Action
 | Engineering Assurance, R4 proposal review | PASS, or PASS WITH NOTES that needs no new Owner decision | Engineering Manager, who sets `READY` and routes to the implementer |
 | Engineering Assurance, R4 proposal review | CHANGES REQUESTED | Engineering Manager, who revises the proposal inside the approved decision, then Engineering Assurance again; a revision that changes the approved approach goes to the Engineering Owner |
 | Implementer | delivery (`IN REVIEW`) | Quality Engineer |
+| Engineering Specialist | consultation result (`Verdict: N/A`) | Engineering Manager, who passes it to the requesting role |
 | Quality Engineer | CHANGES REQUESTED | the implementer |
 | Quality Engineer | PASS / PASS WITH NOTES, R2–R4 | Engineering Assurance |
 | Quality Engineer | PASS / PASS WITH NOTES, R0–R1 | Engineering Manager |

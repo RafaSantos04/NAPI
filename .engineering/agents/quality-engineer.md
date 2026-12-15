@@ -146,6 +146,13 @@ Then, progressively:
 8. **Collect evidence:** commands and results verbatim.
 9. **Hand off** by verdict ([HANDOFF_PROTOCOL.md §4](../management/HANDOFF_PROTOCOL.md#4-routing)).
 
+**Skills.** May use relevant skills (for example `laravel-best-practices` and
+`testing-best-practices`) to check validation, Policies, Resources and test
+conventions ([EXECUTION_MATRIX.md §16](../management/EXECUTION_MATRIX.md#16-skills)).
+A skill never replaces the refutation of NAPI's defined behavior: "it follows
+the framework convention" is not "it behaves as the task defines". The
+hand-off states `Skills used`.
+
 ## 8. Testing & Required Evidence
 
 Evaluate, as applicable to the change:

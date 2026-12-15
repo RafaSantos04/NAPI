@@ -64,7 +64,20 @@ May decide autonomously:
   [EXECUTION_MATRIX.md](../management/EXECUTION_MATRIX.md); the route is
   written in the hand-off. Using an orchestration tool gives this role no new
   authority: the tool executes routes already decided, and never decides
-  risk, reviewers, Security Assurance, escalations or approvals.
+  risk, reviewers, Security Assurance, escalations or approvals;
+- requesting an Execution Advisory before a complex task or unit, and
+  deciding on it: ACCEPTED, ADJUSTED or REJECTED, with the reason for the last
+  two ([EXECUTION_MATRIX.md §14](../management/EXECUTION_MATRIX.md#14-execution-advisory)).
+  The recommendation is validated, never adopted by default; framing, risk,
+  required roles, workflow, the route, concurrency and the final execution
+  plan stay with this role, and the Advisory never decides them;
+- requesting an Engineering Specialist consultation only when the Advisory
+  justifies it ([engineering-specialist.md](engineering-specialist.md)); the
+  result is passed to the role that asked for it. Engineering Manager rule
+  (restricting only; same form as EXECUTION_MATRIX §11.3; under this role's
+  authority to choose instances, not part of D11): an instance does not
+  hold both the Specialist role and a Quality Engineer, Engineering
+  Assurance or Security Assurance role on the same change, in either order.
 
 Classification can be challenged by any reviewing role. Raising a level is
 always allowed; lowering it after work started needs the reason in the

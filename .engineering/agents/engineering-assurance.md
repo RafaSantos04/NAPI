@@ -127,6 +127,13 @@ conversation ([WORKFLOW.md §7](../management/WORKFLOW.md#7-roles-and-instances)
 8. **Collect evidence:** refutation attempts, results, not reviewed.
 9. **Hand off** by verdict ([HANDOFF_PROTOCOL.md §4](../management/HANDOFF_PROTOCOL.md#4-routing)).
 
+**Skills and Specialist evidence.** May use skills to reduce mechanical load
+and may use or contest an Engineering Specialist's result
+([EXECUTION_MATRIX.md §16, §17](../management/EXECUTION_MATRIX.md#16-skills)).
+It stays independent and adversarial: "Laravel says this is normal" is never
+a PASS, and the question stays "is this the right design for NAPI?". The
+hand-off states `Skills used`.
+
 ## 8. Testing & Required Evidence
 
 Dimensions, as applicable
