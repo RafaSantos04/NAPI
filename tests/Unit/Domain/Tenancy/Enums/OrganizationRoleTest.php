@@ -30,6 +30,11 @@ dataset('organization permission matrix', [
     'api_specifications.import' => [OrganizationPermission::ImportApiSpecifications, true, true, true],
     'api_specifications.archive' => [OrganizationPermission::ArchiveApiSpecifications, true, true, false],
     'api_specifications.archive_own' => [OrganizationPermission::ArchiveOwnApiSpecifications, true, true, true],
+    'assessments.view' => [OrganizationPermission::ViewAssessments, true, true, true],
+    'assessments.create' => [OrganizationPermission::CreateAssessments, true, true, true],
+    'assessments.update' => [OrganizationPermission::UpdateAssessments, true, true, true],
+    'assessments.cancel' => [OrganizationPermission::CancelAssessments, true, true, false],
+    'assessments.cancel_own' => [OrganizationPermission::CancelOwnAssessments, true, true, true],
 ]);
 
 test('each role grants exactly its share of the permission catalog', function (
@@ -53,5 +58,6 @@ test('the matrix covers every permission in the catalog', function () {
             'applications.view', 'applications.create', 'applications.update', 'applications.archive', 'applications.archive_own',
             'environments.view', 'environments.create', 'environments.update', 'environments.archive', 'environments.archive_own',
             'api_specifications.view', 'api_specifications.create', 'api_specifications.update', 'api_specifications.import', 'api_specifications.archive', 'api_specifications.archive_own',
+            'assessments.view', 'assessments.create', 'assessments.update', 'assessments.cancel', 'assessments.cancel_own',
         ]);
 });

@@ -2,7 +2,7 @@
 
 > Bootstrap audit, 2026-12-06, commit `a71995c`. Labels as defined in
 > [ARCHITECTURE.md](ARCHITECTURE.md#evidence-labels).
-> Endpoint inventory: `docs/api/v1.md` (header count is stale, ENG-FIND-010).
+> Endpoint inventory: `docs/api/v1.md` (the header count of 67 routes is current since P4-T04, but older routes still lack sections: ENG-FIND-010 stays open).
 > A breaking change to the public API contract requires human approval
 > (Constitution ENG-006).
 
@@ -12,13 +12,13 @@
 |---|---|---|
 | Base path | `/api/v1` (Laravel `api` prefix + `Route::prefix('v1')`) | CONFIRMED |
 | Versioning | URI versioning; only `v1` exists; no deprecation policy written | CONFIRMED / UNKNOWN (policy) |
-| Size | 62 API routes (59 explicit + `apiResource('tokens')` index/store/destroy) | CONFIRMED (`routes/api.php`) |
+| Size | 67 API routes (64 explicit + `apiResource('tokens')` index/store/destroy) | CONFIRMED (`routes/api.php`) |
 | Media type | JSON in and out; exception: the OpenAPI import takes the raw document as `application/json`, `application/yaml`, `application/x-yaml` or `text/yaml` (else 415) | CONFIRMED |
 | Errors in JSON | `shouldRenderJsonWhen(api/* or expectsJson)` | CONFIRMED (`bootstrap/app.php`) |
 | Authentication | `Authorization: Bearer <token>`; only `POST /auth/login` is public | CONFIRMED, see [AUTHENTICATION.md](AUTHENTICATION.md) |
 | Tenant context | path parameter `{organization}`; never a header or body field | CONFIRMED, see [TENANCY.md](TENANCY.md) |
 | Route style | explicit route per verb (one `permission:` each); only `tokens` uses `apiResource` | CONFIRMED, DOCUMENTED |
-| Nesting | tenant tree nested to `{environment}`; specifications, versions and endpoints shallow under the organization (ADR-0014 decision 8) | CONFIRMED |
+| Nesting | tenant tree nested to `{environment}`; specifications, versions and endpoints shallow under the organization (ADR-0014 decision 8); assessments are created under `{environment}` and otherwise shallow (ADR-0015 item 20, P4-T04) | CONFIRMED |
 | Delete semantics | IAM resources and tokens: `DELETE`; tenant tree and inventory: no `DELETE`, `POST …/archive` and `…/restore` | CONFIRMED (`RouteCoverageTest`) |
 | Async endpoints | none | CONFIRMED |
 | OpenAPI description of NAPI's own API | none; `docs/api/v1.md` is hand-written | CONFIRMED (DOCUMENTED gap in `docs/product/current-state.md`) |

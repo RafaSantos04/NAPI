@@ -42,4 +42,14 @@ class Organization extends Model
     {
         return $this->hasMany(ApiSpecification::class);
     }
+
+    /**
+     * Also scopes the shallow {assessment} route binding to this organization (ADR-0015, item 20).
+     *
+     * @return HasMany<Assessment, $this>
+     */
+    public function assessments(): HasMany
+    {
+        return $this->hasMany(Assessment::class);
+    }
 }

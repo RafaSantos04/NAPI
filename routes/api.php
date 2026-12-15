@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\V1\ApiSpecificationStatusController;
 use App\Http\Controllers\Api\V1\ApiSpecificationVersionController;
 use App\Http\Controllers\Api\V1\ApplicationController;
 use App\Http\Controllers\Api\V1\ApplicationStatusController;
+use App\Http\Controllers\Api\V1\AssessmentController;
+use App\Http\Controllers\Api\V1\AssessmentStatusController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Auth\TokenController;
 use App\Http\Controllers\Api\V1\EnvironmentController;
@@ -143,6 +145,32 @@ Route::prefix('v1')->group(function () {
                         Route::post('/{environment}/restore', [EnvironmentStatusController::class, 'restore'])
                             ->middleware('permission:environments.archive_own')
                             ->name('restore');
+                    });
+
+                // Assessments (P4, ADR-0015, item 20): creating needs the parent
+                // environment; the rest is shallow, with {assessment} scoped to
+                // the organization. No start or complete route yet, and no DELETE.
+                Route::post('/projects/{project}/applications/{application}/environments/{environment}/assessments', [AssessmentController::class, 'store'])
+                    ->middleware('permission:assessments.create')
+                    ->name('organizations.projects.applications.environments.assessments.store');
+
+                Route::prefix('/assessments')
+                    ->name('organizations.assessments.')
+                    ->group(function () {
+                        Route::get('/', [AssessmentController::class, 'index'])
+                            ->middleware('permission:assessments.view')
+                            ->name('index');
+                        Route::get('/{assessment}', [AssessmentController::class, 'show'])
+                            ->middleware('permission:assessments.view')
+                            ->name('show');
+                        Route::patch('/{assessment}', [AssessmentController::class, 'update'])
+                            ->middleware('permission:assessments.update')
+                            ->name('update');
+                        // Every role holds `cancel_own`; the Policy decides
+                        // which assessments it reaches.
+                        Route::post('/{assessment}/cancel', [AssessmentStatusController::class, 'cancel'])
+                            ->middleware('permission:assessments.cancel_own')
+                            ->name('cancel');
                     });
 
                 // API specifications (P3, ADR-0014): listing and creating

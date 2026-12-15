@@ -61,7 +61,9 @@ carregado pelo evento.
 | `api_specification_import_rejected` | `ApiSpecificationImportRejected` | `ImportApiSpecificationVersion` (P3-T04), quando o parser recusa com 422; gravado fora da transação | `App\Models\ApiSpecification` | `reason`, `pointer` (até 255 caracteres), `format`, `size_bytes`, `content_sha256`; nunca o documento nem a mensagem do parser |
 | `assessment_started` | `AssessmentStarted` | `StartAssessment` (P4-T03; interna, sem rota até o T06 e o T07) | `App\Models\Assessment` | `environment_id`, `api_specification_version_id`, `authorized_from`, `authorized_until`; **nunca o texto do escopo** (o SHA-256 entra no T06) |
 | `assessment_completed` | `AssessmentCompleted` | `CompleteAssessment` (P4-T03; interna, sem rota até o T07) | `App\Models\Assessment` | — |
-| `assessment_cancelled` | `AssessmentCancelled` | `CancelAssessment` (P4-T03; sem rota até o T04) | `App\Models\Assessment` | — (**nunca o motivo do cancelamento**) |
+| `assessment_created` | `AssessmentCreated` | `CreateAssessment` (P4-T04) | `App\Models\Assessment` | — (**nunca o título**, o escopo ou a janela) |
+| `assessment_updated` | `AssessmentUpdated` | `UpdateAssessment` (P4-T04; só se algo mudou, só em `draft`) | `App\Models\Assessment` | `fields` (nomes; **nunca o título**) |
+| `assessment_cancelled` | `AssessmentCancelled` | `CancelAssessment` (P4-T03; rota `POST .../assessments/{assessment}/cancel` desde o T04) | `App\Models\Assessment` | — (**nunca o motivo do cancelamento**) |
 
 O id do token vai em `meta` porque é inteiro e `subject_id` é ULID. O segredo
 do token nunca é gravado.

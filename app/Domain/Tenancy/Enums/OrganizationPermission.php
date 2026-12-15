@@ -38,4 +38,14 @@ enum OrganizationPermission: string
     case ImportApiSpecifications = 'api_specifications.import';
     case ArchiveApiSpecifications = 'api_specifications.archive';
     case ArchiveOwnApiSpecifications = 'api_specifications.archive_own';
+
+    // Assessments (P4, ADR-0015, items 18 and 19). `cancel` reaches any
+    // assessment of the organization; `cancel_own` only one the membership
+    // created, a rule the Policy resolves. Starting and completing get their
+    // own permissions with the task that exposes them.
+    case ViewAssessments = 'assessments.view';
+    case CreateAssessments = 'assessments.create';
+    case UpdateAssessments = 'assessments.update';
+    case CancelAssessments = 'assessments.cancel';
+    case CancelOwnAssessments = 'assessments.cancel_own';
 }
