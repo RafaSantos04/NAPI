@@ -7,7 +7,9 @@
 > 2026-12-09: `Quality gates` is a required check of `main` (§2, §4;
 > ENG-FIND-001 resolved). Amended the same day for the commit
 > authorization of 2026-12-07 (§4; GOV-01). Amended 2026-12-14: routes,
-> briefs and test concurrency (§7; AGENT-INFRA-01).
+> briefs and test concurrency (§7; AGENT-INFRA-01). Amended 2026-12-15:
+> optional Execution Advisory and Engineering Specialist (§7;
+> AGENT-INFRA-01B).
 > It names **functions**; §7 maps them to the roles of
 > [`.engineering/agents/`](../agents/engineering-manager.md). Handoff format:
 > [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md). Authority: Level 7
@@ -209,6 +211,7 @@ Quality Engineering before returning.
 | Security Assurance | [Security Assurance](../agents/security-assurance.md) |
 | Automated Gates | the Quality Engineer, on the state it verifies (local run, still required); then CI, on the pull request after the Engineering Owner's push, as additional evidence ([ADR-0016](../../docs/architecture/decisions/ADR-0016-ci-quality-gates-github-actions.md)) |
 | Engineering Owner Review, PR / Integration | the Engineering Owner (human) |
+| Optional consultation, at any stage, not a stage of its own | [Engineering Specialist](../agents/engineering-specialist.md): advice only, no verdict |
 
 A role is not an instance. An instance is one agent session performing one
 role for one task; it receives the task, branch or worktree, context and
@@ -221,8 +224,12 @@ state separately. Role files are never copied per instance.
   in a separate instance or by a person, with only the hand-off package and
   the repository as input.
 - Routes and briefs follow [EXECUTION_MATRIX.md](EXECUTION_MATRIX.md): the
-  Engineering Manager chooses the Execution Class and the worker, and
-  bounds each brief. A role's stage and the reviews the risk level requires
+  Engineering Manager chooses the Execution Class, the Execution Mode and
+  the worker, and bounds each brief. For a complex task or unit the
+  Engineering Manager may request an Execution Advisory
+  ([§14](EXECUTION_MATRIX.md#14-execution-advisory)): a recommendation that
+  the Engineering Manager accepts, adjusts or rejects, never a stage and
+  never authority. A role's stage and the reviews the risk level requires
   do not change with the tool or the worker.
 - Every DB-test worker, as defined in
   [EXECUTION_MATRIX.md §8](EXECUTION_MATRIX.md#8-concurrency-policy-v1)
@@ -235,6 +242,11 @@ state separately. Role files are never copied per instance.
   their brief forbids running tests.
 - A Quality Engineering verdict does not count as an Engineering Assurance
   verdict, and neither counts as a Security Assurance verdict.
+- An Engineering Specialist consultation is optional, justified by the
+  Advisory and never automatic
+  ([EXECUTION_MATRIX.md §17](EXECUTION_MATRIX.md#17-engineering-specialist)).
+  It issues no verdict, approves nothing and changes neither the Risk Level
+  nor the workflow, so it counts as no stage and no required review.
 - At R0 and R1, when no separate Quality Engineering instance is available,
   the Engineering Owner's integration step (§4) is the independent check
   ([RISK_MATRIX.md §4](RISK_MATRIX.md#4-known-limits-of-this-version)).
