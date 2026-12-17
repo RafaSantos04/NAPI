@@ -235,6 +235,52 @@ approved by the Engineering Owner (§5).
   outside the guest, a structural Unicode policy (denylist versus content
   allowlist or normalization; the three Unicode evasions of the pilot count
   as evidence for a structural solution) and the persistence boundaries.
+- Owner decisions of 2026-12-17 (AGENT-INFRA-03,
+  [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)): the one task is
+  P4-T05 (tests only, R3, scope C1). Conditions for its WRITE sessions:
+  - minimum required egress after provisioning (DNS resolvers and the
+    provider API only, re-validated before each session; any other
+    destination is a stop, not a widening);
+  - a fresh re-import before each WRITE session, at most 3 sessions;
+  - worker `claude-opus-5-5` at E3, as a deliberate capability baseline;
+  - ceilings of USD 15 for the workspace and USD 5 per session, never raised
+    automatically; a session that reaches a ceiling stops, and its evidence
+    goes to the Engineering Manager, then to the Owner if more budget is
+    needed. The root-owned launcher passes the session ceiling to the CLI
+    (`--max-budget-usd`, hard cap 5), which enforces it on its own cost
+    estimate. Alethe reads the reported cost of the JSON output but cannot
+    cap a running custom worker: its `maxReportedCostUsd` gate only stops
+    later workers. The cap bounds only the launched CLI: the worker holds the
+    key and has Bash, so a nested CLI or a direct API call from inside the
+    session is bounded only by the workspace ceiling. That provider-side
+    backstop is not verified (`NOT AVAILABLE / NOT VERIFIED`);
+  - a new dedicated key in the same workspace, with a short validity (target
+    7 days), installed only after the re-import, revoked at the end of the
+    task or earlier. Security Assurance (SA-7) recommends revoking it as
+    soon as no further P4-T05 session is planned: whether the key left the
+    sandbox in session 1 cannot be established (UNKNOWN), because there is
+    no worker transcript and allowed DNS and provider traffic is not logged.
+
+  Preconditions added by the Security Assurance review (Appendix B.6), for
+  any further WRITE session of this task: the keep-ruleset-on-stop drop-in
+  and the fail-closed launcher check are installed and verified, and
+  `check-wslenv.sh` runs again (it was not run after the launcher change);
+  the root-side hash of `/etc/nftables.conf` matches the versioned file;
+  and the worker output is kept as a transcript (`--output-format
+  stream-json --verbose`, captured on the host). Session 1 ran without a
+  transcript (SA-6). Because a transcript captures every tool result, a
+  read of the key file would land in the host log, against the Owner's
+  condition that the key stays out of logs and transcripts. So: the launcher
+  change gets a targeted Security Assurance check; after each session the
+  transcript is scanned for secret patterns (counts only, never printed);
+  on any hit the Owner revokes the key at once and the transcript is
+  deleted after review; if Alethe cannot read the cost from that output, or
+  the key copy cannot be contained, no further session runs without an
+  Owner decision. These preconditions only restrict the approved pilot
+  (Engineering Assurance re-check, EAR-3); they are not Owner text.
+
+  The run and its metrics are in Appendix B.6. A new Owner decision follows
+  the P4-T05 evidence; this authorizes nothing beyond P4-T05.
 - In V1, review roles that must run tests or database probes (Quality
   Engineer, Engineering Assurance, Security Assurance) are not run as
   orchestration-tool workers; they run as separate Agent-tool instances
@@ -1252,6 +1298,32 @@ additive per round (B.2); the last value is given.
 | Engineering Assurance | Agent-tool, `claude-opus-5-5` | REVIEW | 337.8 s (2 runs) | last 167,339 | not recorded | 22 tool uses; CHANGES REQUESTED, then PASS WITH NOTES |
 | Security Assurance | Agent-tool, `claude-opus-5-5` | SECURITY_PROBE | 3,442.9 s (8 runs; the first part of run 1 was lost to a provider rate limit and is not counted) | last 167,508 | not recorded | 109 tool uses; CHANGES REQUESTED three times on SA-1/SA-2, escalation under ESCALATION_MATRIX §3; then five targeted checks (four BLOCKED with a decision, one PASS); final recommendation PILOT PASS WITH LIMITATIONS |
 | Provider cost of the model runs inside the sandbox | provider Console | — | — | not reported by the tool | pending: to be read by the Owner from the provider Console | one Alethe WRITE run and four smoke calls, all `claude-haiku-5-5`; evidence the Owner requires before deciding ENG-FIND-042 |
+
+### B.6 AGENT-INFRA-03 — first real product supervised WRITE (P4-T05), 2026-12-17
+
+Historical evidence, not a rule. R3. The product task is P4-T05, tests
+only; the capability is one Alethe WRITE session inside the barrier (§5).
+Token figures as in B.4. Costs marked "tool" are reported by the tool, not
+verified in the provider Console. The provider metadata (key expiry,
+workspace limit, auto-reload, balance, service-account role, other
+workspaces) is `NOT AVAILABLE / NOT VERIFIED`.
+
+| Unit | Worker, model | Mode | Duration | Tokens | Cost | Notes |
+|---|---|---|---|---|---|---|
+| Execution Advisory | Alethe, `claude-haiku-5-5`, `dontAsk` | READ | 100.5 s | 21,365 / 126,041 / 38,250 / 12 | USD 0.0202 (tool) | DONE_WITH_CONCERNS. Decision ADJUSTED: Specialist in Laravel Testing instead of PostgreSQL; sandbox unit and Quality Engineer on Sonnet E2 instead of Opus E3 |
+| Engineering Specialist, Laravel Testing | Agent-tool, `claude-opus-5-5` | READ | 520 s | 228,156 (harness) | not recorded | Consultative, verdict N/A. Skill `testing-best-practices`, commands none. Traceability matrix, gaps G1 to G5, and the doc divergence (T04 probes not in tests), checked by the Engineering Manager. U6 UNKNOWN |
+| Platform / Release Engineer, sandbox | Agent-tool, `claude-sonnet-5-5` | WRITE (sandbox) | 1,631 s + 157 s (1 fix round) | last 147,572 (harness) | not recorded | Re-import, re-provision, minimum-egress filter, launcher budget cap. Engineering Manager review: R1, a bash overflow that bypassed the cap; R2, `/mnt/c` and `/mnt/z` recreated. Both fixed; skills none |
+| Pre-session checks | Engineering Manager | — | — | API probe: 8,629 cache read, 6 other | USD 0.0000885 per probe (tool), 2 probes | `INTEGRITY OK` (61); `check-wslenv` PASS; 163 PASS / 1 expected FAIL (`git.ls-remote-anonymous` under minimum egress); host surface 0 OPEN of 370; 0 rejects caused by the CLI (6 attributed to chrony NTS-KE) |
+| WRITE session 1 | Alethe custom worker (`wsl.exe --exec claude-worker`), `claude-opus-5-5` E3 (recommended and used) | WRITE | 279 s | 26,571 / 1,528,872 / 96,891 / 44 | USD 1.32 (tool), cap 5 | DONE, 0 divergences. Brief 11,227 characters. No skills and no `.ai/rules` in the clone: `.claude/` and `.ai/` are ignored by git, so the worker followed the rules inlined in `CLAUDE.md` and the brief. `checkoutGuard` clean |
+| Hand-off and gates | Engineering Manager | — | — | — | — | Integrity OK. Four checks clean (0 non-ASCII bytes, 0 CR). 411-line patch read in full, +333/-1 in 2 files, applied unchanged. Affected tests 178/178 on the first host run. `composer test` 1200/1200, lint and analyse green. Rework rounds: 0 |
+| Quality Engineer | Agent-tool, `claude-sonnet-5-5` E2 | TEST | 683 s | 97,593 (harness) | not recorded | PASS WITH NOTES. 19 mutations, 18 killed, 1 equivalent. `napi_test` exclusive |
+| Engineering Assurance | Agent-tool, `claude-opus-5-5` E3 | REVIEW | 467 s + re-check | last 189,251 (harness, cumulative) | not recorded | CHANGES REQUESTED (EA-1: the phase doc said G1 proves the decision comes from the locked row; an unlocked read before the lock passes every T05 test), then PASS WITH NOTES after documentation-only fixes; EA-8 (launcher positive controls, CIDRs read from the installed filter) deferred to the Security Assurance round. Re-check of the post-Security-Assurance delta by a fresh instance (437 s, 230,701 harness): CHANGES REQUESTED on Engineering Manager text only (EAR-1: the UNKNOWN on whether the key left the sandbox was missing from the records; EAR-2: a residual bullet still called the trigger the barrier), fixed with EAR-3 (transcript precondition safeguards), EAR-6 (`check-wslenv.sh` not rerun after the launcher change) and EAR-7; EA-8 disposition accepted (EA-8a fixed by SA-5; EA-8b residual, hash the live reload against the reviewed commit at the next tooling change). Spot-check of the fixes: PASS WITH NOTES. Deferred to the next tooling change (EAR-4): one ordered pre-session checklist in the README, including the command that loads the minimum filter; current failure modes are fail-closed |
+| Security Assurance | Agent-tool, `claude-opus-5-5` E3 | SECURITY_PROBE | 801 s + 206 s re-check | last 273,955 (harness, cumulative) | not recorded | CHANGES REQUESTED on tooling and records only; P4-T05 tests acceptable with notes (266/266 Assessments tests, one DB process). SA-1: the stock `nftables.service` flushed the ruleset on distro stop while worker processes may still run. SA-2: nothing checked that the filter was active when a cold-started distro launched the worker. SA-5: the `launcher` verification section could reach the real CLI with credentials present (includes EA-8a). SA-3 and SA-8: documentation overclaims, fixed by the Engineering Manager. SA-4: CIDRs stay hard-coded in the verifier, with a root-side hash of the installed filter as the control (EA-8b). SA-6: no worker transcript and allowed egress not logged; named counters added, transcript made a precondition of any next session (§5). Re-check after the Platform Engineer round: PASS WITH NOTES. Residuals: the launcher check cannot tell the filter's reject from a silent upstream drop (N-2, covered by the root-side hash); its connect path has no versioned refusal probe (N-4); a queued audit listener would not be caught by G3 (SA-9); convert the multi-organization probe T2 first. Session-1 egress: 0 non-chrony rejects inside the session window by kernel time (realtime bursts are journald re-ingest on distro cold start), verified independently |
+| Platform / Release Engineer, rework | Agent-tool, `claude-sonnet-5-5` | WRITE (sandbox tooling) | 170 s | 122,596 (harness) | not recorded | After Security Assurance: SA-1 drop-in keeps the ruleset on stop; SA-2 fail-closed launcher check (unit active and 1.1.1.1:443 must fail, else exit 78); SA-5 launcher verification refuses while the workspace id is installed, plus positive controls; named counters `dns_allowed`, `provider_allowed`. Verified in the used distro: egress-min 17 PASS, launcher 13 PASS (id held away, never read), identity 11 PASS, negative test refused. A first negative-test attempt with the workspace id in place was denied by the harness before it ran |
+
+Human decisions: the product task; framing R3, C1 and O1 to O4; the
+workspace clarification; placing the key and the workspace id. Advisory
+overrides and their reasons are in the first row.
 
 ### B.5 Extraction debt of this appendix (N9)
 

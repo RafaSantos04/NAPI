@@ -1619,6 +1619,43 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   conditions the Owner set before a closure decision, the Security Assurance
   check of the round-20 hardenings is done (PASS); the non-secret
   provider-credential evidence is still pending with the Owner.
+- **Update 2026-12-17 (AGENT-INFRA-03, first real product supervised
+  WRITE):** the Owner chose P4-T05 (tests only, R3) as the task and approved
+  scope C1 and O1 to O4 ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)).
+  The distro was re-imported and re-provisioned. Egress was reduced to
+  minimum required egress after provisioning: DNS to the two resolvers and
+  HTTPS to the provider API; while the ruleset is loaded, everything else is
+  rejected and logged. Security Assurance found two windows where it may not
+  be loaded: the stock `nftables.service` flushed the ruleset when the distro
+  stopped, and nothing checked that the filter was active when a cold-started
+  distro launched the worker. A Platform Engineer round closed the first
+  with a drop-in that keeps the ruleset on stop, and reduced the second
+  with a fail-closed launcher check, which cannot tell the filter's reject
+  from a silent upstream drop (residual, covered by the root-side hash).
+  The provider CIDRs are per-pilot operational configuration, re-validated
+  before the session. A new dedicated key was placed by the Owner, with the
+  same workspace. The root-owned launcher now passes the per-session spend
+  ceiling to the CLI (`--max-budget-usd`, hard cap 5), which enforces it on
+  its own cost estimate. The cap bounds only the launched CLI: the worker
+  holds the key and has Bash, so a nested CLI or a direct API call is bounded
+  only by the workspace limit, which is `NOT VERIFIED`. An Engineering
+  Manager review found and fixed a bash overflow that bypassed that cap. One
+  Alethe WRITE
+  session (`claude-opus-5-5`) returned a test-only patch. The four hand-off
+  checks were clean, and the patch was read in full and applied unchanged. QE
+  gave PASS WITH NOTES; the Engineering Assurance and Security Assurance
+  verdicts are recorded in
+  [EXECUTION_MATRIX.md Appendix B](EXECUTION_MATRIX.md#b6-agent-infra-03--first-real-product-supervised-write-p4-t05-2026-12-17).
+  The residuals of the previous updates stand. Open egress is replaced, for
+  this pilot, by DNS as a possible channel and exfiltration through the
+  authorized provider, both accepted by the Owner for this pilot only.
+  Whether the key left the sandbox in session 1 cannot be established
+  (UNKNOWN): there is no worker transcript, and allowed DNS and provider
+  traffic is not logged; hence the recommendation to revoke it as soon as
+  no further session is planned. The
+  provider-credential metadata stays `NOT AVAILABLE / NOT VERIFIED` until the
+  Owner provides it. This finding stays **OPEN**: a new Owner decision
+  follows the P4-T05 evidence.
 - **Next step:** the option-3 pilot runs as a separate governed task
   (AGENT-INFRA-02, run on 2026-12-16 and 2026-12-17; see the updates above) or an explicitly governed
   subtask, with: a threat model; the isolation mechanism; the effective

@@ -4,6 +4,7 @@ use App\Domain\ApiInventory\Exceptions\ApiSpecificationLifecycleException;
 use App\Domain\Assessments\Actions\CancelAssessment;
 use App\Domain\Assessments\Actions\CompleteAssessment;
 use App\Domain\Assessments\Actions\StartAssessment;
+use App\Domain\Assessments\Actions\UpdateAssessment;
 use App\Domain\Assessments\Enums\AssessmentStatus;
 use App\Domain\Assessments\Exceptions\AssessmentLifecycleException;
 use App\Domain\IAM\AuditContext;
@@ -11,6 +12,7 @@ use App\Domain\Projects\Exceptions\ApplicationLifecycleException;
 use App\Domain\Projects\Exceptions\EnvironmentLifecycleException;
 use App\Domain\Projects\Exceptions\ProjectLifecycleException;
 use App\Domain\Tenancy\Enums\OrganizationMembershipStatus;
+use App\DTOs\UpdateAssessmentDto;
 use App\Models\ApiSpecification;
 use App\Models\Assessment;
 use App\Models\AuditLog;
@@ -489,4 +491,148 @@ describe('Assessment transition isolation', function () {
         expect(assessmentSnapshot($assessment))->toBe($before)
             ->and(AuditLog::count())->toBe(0);
     })->with('assessment transitions');
+});
+
+// P4-T05 (G1): each second call holds a model loaded before the first call
+// ran, so the decision must come from the row the Action locks. These run one
+// after the other in a single connection; they show the sequential outcome of
+// both arrival orders, not a concurrent run.
+describe('Assessment decisions taken on the locked row', function () {
+    it('refuses a second start from a model loaded before the first one', function () {
+        $assessment = startableAssessment();
+        $stale = Assessment::findOrFail($assessment->id);
+        $first = assessmentActor($assessment);
+        $second = assessmentActor($assessment);
+
+        transitionAssessment('start', $assessment, $first);
+
+        expect(fn () => transitionAssessment('start', $stale, $second))
+            ->toThrow(AssessmentLifecycleException::class, 'The assessment cannot go from in_progress to in_progress.');
+
+        $final = $assessment->fresh();
+        expect($final->status)->toBe(AssessmentStatus::InProgress)
+            ->and($final->started_by_membership_id)->toBe($first->organizationMemberships()->sole()->id)
+            ->and(AuditLog::where('action', 'assessment_started')->count())->toBe(1);
+    });
+
+    it('refuses a second cancel from a model loaded before the first one, keeping the first reason', function () {
+        $assessment = startableAssessment();
+        $stale = Assessment::findOrFail($assessment->id);
+        $first = assessmentActor($assessment);
+        $second = assessmentActor($assessment);
+
+        CancelAssessment::execute($assessment->organization, $assessment, $first, 'First reason.', new AuditContext($first->id));
+
+        expect(fn () => CancelAssessment::execute($stale->organization, $stale, $second, 'Second reason.', new AuditContext($second->id)))
+            ->toThrow(AssessmentLifecycleException::class, 'The assessment cannot go from cancelled to cancelled.');
+
+        $final = $assessment->fresh();
+        expect($final->status)->toBe(AssessmentStatus::Cancelled)
+            ->and($final->cancellation_reason)->toBe('First reason.')
+            ->and($final->finished_by_membership_id)->toBe($first->organizationMemberships()->sole()->id)
+            ->and(AuditLog::where('action', 'assessment_cancelled')->count())->toBe(1);
+    });
+
+    it('refuses to cancel from a stale model an assessment already completed', function () {
+        $assessment = Assessment::factory()->inProgress()->create();
+        $stale = Assessment::findOrFail($assessment->id);
+        $first = assessmentActor($assessment);
+        $second = assessmentActor($assessment);
+
+        transitionAssessment('complete', $assessment, $first);
+
+        expect(fn () => transitionAssessment('cancel', $stale, $second))
+            ->toThrow(AssessmentLifecycleException::class, 'The assessment cannot go from completed to cancelled.');
+
+        $final = $assessment->fresh();
+        expect($final->status)->toBe(AssessmentStatus::Completed)
+            ->and($final->cancellation_reason)->toBeNull()
+            ->and($final->finished_by_membership_id)->toBe($first->organizationMemberships()->sole()->id)
+            ->and(AuditLog::where('action', 'assessment_completed')->count())->toBe(1)
+            ->and(AuditLog::where('action', 'assessment_cancelled')->count())->toBe(0);
+    });
+
+    it('refuses to complete from a stale model an assessment already cancelled', function () {
+        $assessment = Assessment::factory()->inProgress()->create();
+        $stale = Assessment::findOrFail($assessment->id);
+        $first = assessmentActor($assessment);
+        $second = assessmentActor($assessment);
+
+        transitionAssessment('cancel', $assessment, $first);
+
+        expect(fn () => transitionAssessment('complete', $stale, $second))
+            ->toThrow(AssessmentLifecycleException::class, 'The assessment cannot go from cancelled to completed.');
+
+        $final = $assessment->fresh();
+        expect($final->status)->toBe(AssessmentStatus::Cancelled)
+            ->and($final->cancellation_reason)->toBe(ASSESSMENT_CANCELLATION_REASON)
+            ->and($final->finished_by_membership_id)->toBe($first->organizationMemberships()->sole()->id)
+            ->and(AuditLog::where('action', 'assessment_cancelled')->count())->toBe(1)
+            ->and(AuditLog::where('action', 'assessment_completed')->count())->toBe(0);
+    });
+
+    // Edit first, cancel second: the cancel keeps the edit, no lost update.
+    it('cancels from a stale model a draft edited in between, keeping the new title', function () {
+        $assessment = startableAssessment();
+        $stale = Assessment::findOrFail($assessment->id);
+        $first = assessmentActor($assessment);
+        $second = assessmentActor($assessment);
+
+        UpdateAssessment::execute($assessment->organization, $assessment, new UpdateAssessmentDto(['title' => 'Renamed']), new AuditContext($first->id));
+        transitionAssessment('cancel', $stale, $second);
+
+        $final = $assessment->fresh();
+        expect($final->status)->toBe(AssessmentStatus::Cancelled)
+            ->and($final->title)->toBe('Renamed')
+            ->and($final->finished_by_membership_id)->toBe($second->organizationMemberships()->sole()->id)
+            ->and(AuditLog::where('action', 'assessment_updated')->count())->toBe(1)
+            ->and(AuditLog::where('action', 'assessment_updated')->sole()->meta['fields'])->toBe(['title'])
+            ->and(AuditLog::where('action', 'assessment_cancelled')->count())->toBe(1);
+    });
+
+    // Cancel first, edit second: the edit is refused (409 over HTTP).
+    it('refuses to edit from a stale model a draft cancelled in between', function () {
+        $assessment = startableAssessment();
+        $title = $assessment->title;
+        $stale = Assessment::findOrFail($assessment->id);
+        $first = assessmentActor($assessment);
+        $second = assessmentActor($assessment);
+
+        transitionAssessment('cancel', $assessment, $first);
+
+        expect(fn () => UpdateAssessment::execute($stale->organization, $stale, new UpdateAssessmentDto(['title' => 'Renamed']), new AuditContext($second->id)))
+            ->toThrow(AssessmentLifecycleException::class, 'The assessment can only be edited in draft, not in cancelled.');
+
+        $final = $assessment->fresh();
+        expect($final->status)->toBe(AssessmentStatus::Cancelled)
+            ->and($final->title)->toBe($title)
+            ->and(AuditLog::where('action', 'assessment_updated')->count())->toBe(0)
+            ->and(AuditLog::where('action', 'assessment_cancelled')->count())->toBe(1);
+    });
+});
+
+describe('Assessment update locks', function () {
+    // P4-T05 (G2): the same order as the transitions (AssessmentLock).
+    it('locks the ancestors shared, top-down, and the assessment for update when a draft is edited', function () {
+        $assessment = startableAssessment();
+        $actor = assessmentActor($assessment);
+        $organization = $assessment->organization;
+        DB::enableQueryLog();
+
+        UpdateAssessment::execute($organization, $assessment, new UpdateAssessmentDto(['title' => 'Renamed']), new AuditContext($actor->id));
+
+        $locks = collect(DB::getQueryLog())
+            ->pluck('query')
+            ->filter(fn (string $query) => preg_match('/ for (share|update)$/', $query) === 1)
+            ->map(function (string $query) {
+                preg_match('/from "(\w+)"/', $query, $table);
+                preg_match('/ for (share|update)$/', $query, $mode);
+
+                return $table[1].' '.$mode[1];
+            })
+            ->values()
+            ->all();
+        expect($locks)->toBe(['projects share', 'applications share', 'api_specifications share', 'environments share', 'assessments update'])
+            ->and($assessment->fresh()->title)->toBe('Renamed');
+    });
 });

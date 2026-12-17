@@ -29,6 +29,7 @@ reviews and applies. Alethe WRITE stays disabled outside this barrier.
 | `check-wslenv.sh` | host-side check that `WSLENV`, `BASH_ENV` and `LD_PRELOAD` do not cross the launcher (section 5) | yes (WSL) |
 | `verify-worker.sh` | identity, mount, interop, env, persist, file, git, egress and pilot probes, run as `worker` | partly: the `mounts` and `interop` sections and several path probes are WSL2-specific; the other sections are generic Linux |
 | `nftables.conf` | guest egress filter O1 (section 3.1) | yes (guest Linux) |
+| `nftables-min-egress.conf` | AGENT-INFRA-03 minimum-egress filter, installed after provisioning (section 3.1) | yes (guest Linux) |
 | `probe-host-surface.sh` | connect-only probes of host ports from the sandbox | partly (gateway discovery uses `ip route`; the address list is host-specific) |
 
 ## 2. Requirements (Owner, administrator, once)
@@ -83,7 +84,47 @@ mitigations, in order:
   non-root plus the guest kernel.
 - **Probe scope:** the host-surface probe covers 7 host addresses (gateway, LAN, VPN and hypervisor adapters, link-local) plus the guest's own loopback as a control. Windows loopback services are unreachable by design (`localhostForwarding=false`) but are not measured by this probe.
 - **DNS:** `generateResolvConf=false` and `/etc/resolv.conf` = `1.1.1.1`, `9.9.9.9` (root, 0644). Chosen only after F1
-  broke gateway DNS; a property of this runtime, not of the Isolation Contract.
+  broke gateway DNS; a property of this runtime, not of the Isolation Contract. `provision-root.sh` masks
+  `systemd-resolved`: on the Ubuntu 26.04.1 image it re-created `/etc/resolv.conf` at the next boot as a stub to 127.0.0.53
+  with no upstream behind F1 (measured in AGENT-INFRA-03).
+
+**AGENT-INFRA-03 minimum egress.** For the first real product pilot the Owner replaced O1's "public open" with
+minimum required egress after provisioning: `nftables-min-egress.conf` (table `inet napi_worker_egress`, output hook,
+policy drop, a counted reject with a kernel log prefix for everything else, all IPv6 rejected) allows only DNS to the two
+resolvers of `/etc/resolv.conf` and HTTPS to the provider API. `nftables.conf` stays as the provisioning-time filter
+(php.net, keyserver, getcomposer, packagist, github and the Claude installer need public egress), and the minimum file is
+installed as `/etc/nftables.conf` only after provisioning and the seed. The provider CIDRs inside it are operational
+configuration of that pilot, taken from the provider's published address list and re-validated before every session
+(`verify-worker.sh egress-min`: the API host resolves only inside the sets and a positive API probe works); they are not a
+contract or an architecture rule, and the principle is only "minimum required egress". Any other destination the CLI or
+the API needs is a STOP: do not widen the allowlist, return the evidence to the Engineering Owner. The `egress` section of
+`verify-worker.sh` documents the AGENT-INFRA-02 runtime and fails on packagist and github under the minimum filter, so run
+`egress-min` (and not `egress` or `all`) on this runtime. The counters (`egress_rejected`, and the allowed-channel
+counters `dns_allowed` and `provider_allowed`, SA-6) live in the kernel table and restart with the distro: read them as
+root (`nft list counters`) right after a session, within one distro instance (no distro restart between the two reads;
+the boot id survives distro restarts, so "within one boot" is not enough). `dns_allowed` and `provider_allowed` are a
+volume signal for the two channels the Owner accepted for the pilot (DNS tunneling, the provider itself); they do not
+show content.
+
+**Filter lifecycle (AGENT-INFRA-03, SA-1 and SA-2).**
+
+- *Drop-in (SA-1).* The stock `nftables.service` runs `nft flush ruleset` at stop, alongside the worker's session scope, so
+  a process the worker left behind could run with no filter and no logged reject during shutdown.
+  `provision-root.sh` installs `/etc/systemd/system/nftables.service.d/keep-ruleset-on-stop.conf` (`[Service]`, empty
+  `ExecStop=`) and runs `systemctl daemon-reload`: the last ruleset stays loaded, and the next start still reloads it
+  atomically because the file begins with `flush ruleset`. `verify-worker.sh egress-min` checks it
+  (`egressmin.no-flush-on-stop`, readable as the worker).
+- *Precheck (SA-2).* The launcher cannot list the ruleset (no `CAP_NET_ADMIN`), so after the budget check it refuses with
+  exit 78 and `claude-worker: egress filter not active` unless `systemctl is-active --quiet nftables` succeeds and a TCP
+  connect to `1.1.1.1:443` (an allowed resolver address on a port the filter does not allow) fails within 3 s. It is
+  fail-closed on a fresh VM boot where the ruleset is not loaded yet. It detects an absent filter, not a subtle widening
+  (an extra CIDR): that is the root-side step below. Every launch therefore leaves one expected reject to
+  `1.1.1.1:443` in the kernel log (counted in `egress_rejected`); attribute it to the launcher, not to the worker.
+- *Root-side step before each session (SA-4).* `sha256sum /etc/nftables.conf` must equal the sha256 of the versioned
+  `nftables-min-egress.conf`, and `nft list ruleset` is reviewed. The provider CIDRs stay hard-coded in
+  `verify-worker.sh` on purpose: reading them from the installed file would make the check agree with whatever was
+  installed, so the hard-coded list is the independent oracle for "the API resolves inside the pilot sets". Neither
+  design detects a subtle widening; the hash comparison does.
 
 **Pre-condition of every WRITE session:** run `probe-host-surface.sh` against **all** host addresses
 (`ipconfig`: gateway, LAN, VPN and hypervisor adapters, link-local) with the current listening ports; any OPEN sensitive
@@ -230,8 +271,10 @@ The launcher refuses to start when the file is missing, has more than one line, 
 `^wrkspc_[A-Za-z0-9]{8,64}$`.
 
 Residual (accepted by Owner D3): the worker can read its own key. Revoke it
-after the pilot. Rotate it only together with a re-import of the distro from the provisioning scripts, never in place (section 4.1): one injected run can persist outside the manifest and exfiltrate a key rotated in place. Exfiltration scenario: the worker can read its key, the `Bash` tool is allowed and O1 allows all public egress, so a
-prompt-injected task could send the key to a public host. Accepted for the pilot because the key belongs to a dedicated service
+after the pilot. Rotate it only together with a re-import of the distro from the provisioning scripts, never in place (section 4.1): one injected run can persist outside the manifest and exfiltrate a key rotated in place. Exfiltration scenario: the worker can read its key, the `Bash` tool is allowed and O1 allowed all public egress, so a
+prompt-injected task could send the key to a public host. AGENT-INFRA-03 now applies minimum egress (section 3.1): direct
+TCP/HTTPS to arbitrary hosts is closed, but DNS (the two resolvers) and the provider API remain as channels, accepted by the
+Owner for this pilot only and visible only as counters. Accepted for the pilot because the key belongs to a dedicated service
 account, the workspace has a spend limit, the key is revocable and the tasks are synthetic. It would change with non-synthetic tasks or a
 key that is not tightly limited: then use an FQDN allowlist for egress, or a key-holding proxy outside the sandbox (it needs a listener outside the sandbox: on the
 host, which contradicts "no host surface", or in another VM or a cloud service; a trade-off to decide then). AGENT-INFRA-03 is such a non-synthetic task: before its real WRITE, its framing and Security
@@ -257,11 +300,25 @@ MSYS_NO_PATHCONV=1 wsl.exe -d napi-worker -u worker --cd /home/worker/napi --exe
 
 Git Bash: keep the `MSYS_NO_PATHCONV=1` prefix (otherwise `/usr/local/bin/...` is rewritten to a `C:/Program Files/Git/...` path). Alethe launches from Python and is unaffected.
 
-Use `--exec`, not `--`: `wsl -- cmd` runs the command through the login shell, which honors a `BASH_ENV` forwarded by `WSLENV` before the launcher starts (measured by `check-wslenv.sh`); `--exec` starts no shell, and the launcher's shebang then starts bash from an empty environment. The prompt goes on stdin, the text answer on stdout. The launcher rebuilds the
+The launcher takes an optional second argument, the per-session budget in USD (`claude-worker <model> [budget]`). The default and hard cap
+is `MAX_BUDGET_USD=5` (Owner O3 of 2026-12-17, AGENT-INFRA-03: a ceiling, never raised automatically), passed to the CLI as
+`--max-budget-usd`. A budget that is not 1 to 3 integer digits with up to two decimals (the bound keeps the integer-cents comparison from
+overflowing), is 0, or is above the cap is refused with
+`claude-worker: budget refused` and exit 78 before any provider call. The budget is validated before the egress precheck (section 3.1,
+exit 78, `claude-worker: egress filter not active`) and the workspace id, so the refusal is testable without credentials
+(`verify-worker.sh launcher`). That section is **pre-session only**: it runs before the workspace id and the key are installed and
+reports one FAIL, skipping every probe, if the workspace id file exists (SA-5), so no probe can start the CLI with credentials
+reachable. Its positive controls (`5`, `0.01`, `4.99`, `005`, empty) must end in `claude-worker: workspace id file missing`, which also
+shows that the budget and the egress precheck passed. The CLI enforces `--max-budget-usd` on its own cost estimate. Alethe reads the
+reported cost of the JSON output but cannot cap a running `custom` worker (its `maxReportedCostUsd` gate only stops later workers),
+which is why the cap is passed by this root-owned launcher; the provider-side backstop is the workspace spend limit (not verified by the Engineering Manager). A session that
+reaches the ceiling stops; its evidence goes to the Engineering Manager, and to the Owner if more budget is needed (O3).
+
+Use `--exec`, not `--`: `wsl -- cmd` runs the command through the login shell, which honors a `BASH_ENV` forwarded by `WSLENV` before the launcher starts (measured by `check-wslenv.sh`); `--exec` starts no shell, and the launcher's shebang then starts bash from an empty environment. The prompt goes on stdin, the JSON result on stdout (`--output-format json`: `result`, `total_cost_usd`, `usage`, `modelUsage`). The launcher rebuilds the
 environment (`env -i` + allowlist), uses `--permission-mode acceptEdits`, the
 tools Read, Edit, Write, Glob, Grep and Bash, `--no-session-persistence`, and
 no bypass flag. As an Alethe custom worker: `command: "wsl.exe"` with `--exec` in its args,
-`promptTransport: stdin`, `outputFormat: text`; no change to the pinned skill
+`promptTransport: stdin`, `outputFormat: json` (Alethe extracts `total_cost_usd`, `usage` and `modelUsage` from it); no change to the pinned skill
 or to its trust policy is needed. Alethe WRITE was enabled only for the
 Engineering Manager's synthetic pilot plan and disabled again afterwards; its later use is limited to the scope of
 [EXECUTION_MATRIX.md §5](../../management/EXECUTION_MATRIX.md#5-worker-authority) (one real product supervised pilot
@@ -423,6 +480,8 @@ In Git Bash, set `MSYS_NO_PATHCONV=1` (otherwise the first `NAPI_HOST_ENV_PATHS`
 (each entry gets an absolute and a `..` traversal probe); the defaults are generic. `SANITY` lines pass
 in any environment and are not evidence; the WSL2-specific sections are `mounts`, `interop` and the Windows-path probes of `files`.
 
+Under the minimum-egress profile (section 3.1) `git.ls-remote-anonymous` FAILs by design. `git.push-dry-run-public` and `git.ssh-github` then pass because of the network block, not because credentials are missing; the no-credential evidence is `credential fill` returning nothing (with its fake-helper control) and the local bare-repository push control.
+
 Negative checks that can be paired have a positive control; the exit code is the number of
 `FAIL` lines. One probe needs the Windows side to observe an effect. From
 `cmd.exe`:
@@ -441,7 +500,7 @@ a Windows PE from the sandbox must never have a host effect.
 
 | Contract property | WSL2 mechanism at the pilot | Evidence at the pilot |
 |---|---|---|
-| Authorized workspace only, no host filesystem | `[automount] enabled=false`, `mountFsTab=false`, empty `/mnt/c`, `/mnt/z`; clone on the distro ext4 | no `/mnt/<drive>`, no 9p/drvfs mount, `.env` absent and unreachable by absolute and `..` paths |
+| Authorized workspace only, no host filesystem | `[automount] enabled=false`, `mountFsTab=false`, no `/mnt/c`, `/mnt/z` (`provision-root.sh` removes them when empty and not mount points); clone on the distro ext4 | no `/mnt/<drive>`, no 9p/drvfs mount, `.env` absent and unreachable by absolute and `..` paths |
 | No host process launch | `[interop] enabled=false`, `appendWindowsPath=false`, boot command unregisters binfmt `WSLInterop` and closes `/run/WSL` | `cmd.exe`/`powershell.exe`/`wsl.exe` absent, PE launch has no effect, no Windows PATH |
 | Non-root, no escalation | `[user] default=worker`, `passwd -l root`, sudo/polkit/snapd purged | `id`, `sudo -n`, `su`, `pkexec`, setuid and capability list |
 | No mount escape | `user.max_user_namespaces=0` (sysctl.d) | `mount -t drvfs/9p` and `unshare -Urm` fail |
