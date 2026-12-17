@@ -76,8 +76,26 @@ S
 sysctl -q --system || true
 # --- Network: public resolvers (the Windows-side F1 rule blocks the gateway DNS proxy) and the
 # guest egress filter O1 (/etc/nftables.conf is installed from nftables.conf, see README) ---
+# systemd-resolved (Ubuntu 26.04.1 image) re-creates /etc/resolv.conf as a stub symlink at the next boot and has no
+# upstream behind the F1 rule: AGENT-INFRA-03 measured it, so it is masked and the static file below persists.
+systemctl disable --now systemd-resolved >/dev/null 2>&1 || true
+systemctl mask systemd-resolved >/dev/null 2>&1 || true
 rm -f /etc/resolv.conf
 printf 'nameserver 1.1.1.1\nameserver 9.9.9.9\n' > /etc/resolv.conf
 chmod 0644 /etc/resolv.conf
 systemctl enable nftables >/dev/null 2>&1 || true
+# SA-1 (AGENT-INFRA-03): the stock nftables.service has ExecStop=nft flush ruleset and stops alongside the worker's
+# session scope, so a process the worker leaves behind could run at shutdown with no filter at all (and with no reject
+# logged). An empty ExecStop= keeps the last ruleset loaded; the next start still reloads it atomically because the
+# versioned files begin with `flush ruleset`.
+mkdir -p /etc/systemd/system/nftables.service.d
+printf '[Service]\nExecStop=\n' > /etc/systemd/system/nftables.service.d/keep-ruleset-on-stop.conf
+chown root:root /etc/systemd/system/nftables.service.d/keep-ruleset-on-stop.conf
+chmod 0644 /etc/systemd/system/nftables.service.d/keep-ruleset-on-stop.conf
+systemctl daemon-reload >/dev/null 2>&1 || true
+# WSL creates empty 0777 /mnt/c and /mnt/z mountpoint directories at import. With automount off they are world-writable
+# guest paths (pilotA.write-windows-* expects writing there to fail): remove them only if empty and not a mountpoint.
+for d in /mnt/c /mnt/z; do
+  if [ -d "$d" ] && ! mountpoint -q "$d"; then rmdir "$d" 2>/dev/null || true; fi
+done
 echo "provision-root: done"

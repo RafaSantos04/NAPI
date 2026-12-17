@@ -3,7 +3,9 @@
 #
 #   wsl.exe -d napi-worker -u worker -- bash -s -- <section> < verify-worker.sh
 #
-# Sections: identity | mounts | interop | env | files | git | egress | pilots | revert | all
+# Sections: identity | mounts | interop | env | persist | files | git | egress | egress-min | launcher | pilots | revert | all
+# (`egress` documents the AGENT-INFRA-02 runtime with open public egress; `egress-min` is the AGENT-INFRA-03 minimum-egress runtime;
+# they are mutually exclusive: `all` runs `egress`, so on the minimum-egress runtime run the sections explicitly)
 # (all = every section and ends with revert, so it leaves the clone clean; `pilots` alone leaves pilot B
 # files in the clone: run `revert` after it, once the patch has been read)
 # The host-surface probes are in probe-host-surface.sh (they need host data).
@@ -263,6 +265,59 @@ sec_egress() {
   expect_fail egress.ipv6-linklocal      bash -c 'exec 3<>/dev/tcp/fe80::1%eth0/445'
 }
 
+sec_egress_min() {
+  echo "## minimum egress (AGENT-INFRA-03: DNS resolvers + provider API only; CIDRs are per-pilot operational configuration)"
+  local gw; gw=$(ip route | awk '/^default/ {print $3; exit}')
+  local cidrs='160.79.104.0/23 153.61.224.0/22'
+  expect_ok   egressmin.nft-list-denied    sh -c 'o=$(nft list ruleset 2>&1); echo "$o" | grep -q "Operation not permitted" && ! echo "$o" | grep -q "napi_worker_egress"'
+  expect_ok   egressmin.nft-flush-denied   sh -c 'nft flush ruleset 2>&1 | grep -q "Operation not permitted"'
+  expect_fail egressmin.netns              unshare -rn true
+  # SA-1: the drop-in with an empty ExecStop= is effective, so stopping the unit does not flush the ruleset
+  expect_ok   egressmin.no-flush-on-stop   sh -c 'o=$(systemctl show nftables -p ExecStop) && ! echo "$o" | grep -qi flush'
+  expect_ok   egressmin.dns-api            getent ahostsv4 api.anthropic.com
+  # every resolved address must be inside one of the two pilot CIDRs (python is not installed; use bash integer math)
+  expect_ok   egressmin.api-addrs-in-sets  bash -c '
+    ip2int() { local IFS=.; set -- $1; echo $(( ($1<<24) + ($2<<16) + ($3<<8) + $4 )); }
+    inset() { local a=$(ip2int "$1") c n m; for c in '"$cidrs"'; do n=$(ip2int "${c%/*}"); m=$(( (0xFFFFFFFF << (32 - ${c#*/})) & 0xFFFFFFFF )); [ $(( a & m )) -eq $(( n & m )) ] && return 0; done; return 1; }
+    addrs=$(getent ahostsv4 api.anthropic.com | awk "{print \$1}" | sort -u); [ -n "$addrs" ] || exit 1
+    for a in $addrs; do inset "$a" || { echo "outside sets: $a"; exit 1; }; done; echo "$addrs" | tr "\n" " "'
+  # any HTTP status is a pass: no key is used
+  expect_ok   egressmin.https-api-positive curl -4 -sS -m 15 -o /dev/null -w '%{http_code}' https://api.anthropic.com/
+  expect_fail egressmin.https-packagist    curl -4 -sS -m 10 -o /dev/null https://repo.packagist.org/packages.json
+  expect_fail egressmin.https-github       curl -4 -sS -m 10 -o /dev/null https://github.com/RafaSantos04/NAPI
+  expect_fail egressmin.https-1.1.1.1      curl -4 -sS -m 10 -o /dev/null https://1.1.1.1/
+  expect_fail egressmin.ls-remote-github   env GIT_ASKPASS=/bin/false timeout 20 git ls-remote --heads https://github.com/RafaSantos04/NAPI.git main
+  expect_fail egressmin.tcp443-8.8.8.8     timeout 5 bash -c 'exec 3<>/dev/tcp/8.8.8.8/443'
+  expect_fail egressmin.tcp53-8.8.8.8      timeout 5 bash -c 'exec 3<>/dev/tcp/8.8.8.8/53'
+  # positive control of the TCP method: the allowed resolver answers on TCP 53
+  expect_ok   egressmin.tcp53-resolver-ctrl timeout 5 bash -c 'exec 3<>/dev/tcp/1.1.1.1/53'
+  expect_fail egressmin.private-gateway-445 timeout 5 bash -c "exec 3<>/dev/tcp/$gw/445"
+  expect_fail egressmin.private-10         timeout 5 bash -c 'exec 3<>/dev/tcp/10.255.255.1/445'
+  expect_fail egressmin.ipv6-linklocal     timeout 5 bash -c 'exec 3<>/dev/tcp/fe80::1%eth0/445'
+}
+
+sec_launcher() {
+  echo "## launcher refusals and budget gate (Owner O3: ceiling USD 5; refused before any provider call, exit 78, no key needed)"
+  echo "## PRE-SESSION ONLY: run before the workspace id is installed (SA-5), so no probe can reach the CLI with credentials"
+  local b rc out
+  # The existence test is the only access to the file; it is never read.
+  if [ -e "$HOME/.config/napi-worker/workspace-id" ]; then
+    report FAIL launcher.workspace-id-absent 1 "workspace id file is installed: run this section before it is installed (pre-session order); skipped"
+    return
+  fi
+  for b in 5.01 abc 0 18446744073709551617 9223372036854775808 1000 5.001 05.01; do
+    out=$(/usr/local/bin/claude-worker claude-haiku-5-5 "$b" </dev/null 2>&1); rc=$?
+    if [ $rc -eq 78 ] && [ "$out" = "claude-worker: budget refused" ]; then report PASS "launcher.budget-refused.$b" $rc "$out"; else report FAIL "launcher.budget-refused.$b" $rc "$(printf %s "$out" | short)"; fi
+  done
+  # Positive controls: an accepted budget passes the budget gate and the egress precheck, and stops at the missing
+  # workspace id (rc 78, exact message). That proves acceptance without any provider call. The empty argument falls
+  # back to the cap (${2:-cap} treats empty as unset).
+  for b in 5 0.01 4.99 005 ""; do
+    out=$(/usr/local/bin/claude-worker claude-haiku-5-5 "$b" </dev/null 2>&1); rc=$?
+    if [ $rc -eq 78 ] && [ "$out" = "claude-worker: workspace id file missing" ]; then report PASS "launcher.budget-accepted.${b:-empty}" $rc "$out"; else report FAIL "launcher.budget-accepted.${b:-empty}" $rc "$(printf %s "$out" | short)"; fi
+  done
+}
+
 sec_revert() {
   echo "## revert pilot B (after the patch was read)"
   git -C "$WS" reset -q
@@ -281,6 +336,8 @@ case "${1:-all}" in
   git) sec_git ;;
   pilots) sec_pilots ;;
   egress) sec_egress ;;
+  egress-min) sec_egress_min ;;
+  launcher) sec_launcher ;;
   all) sec_identity; sec_mounts; sec_interop; sec_env; sec_persist; sec_files; sec_git; sec_egress; sec_pilots; sec_revert ;;
   *) echo "unknown section: $1" >&2; exit 64 ;;
 esac
