@@ -1,11 +1,13 @@
 <?php
 
 use App\Domain\Assessments\Actions\CreateAssessment;
+use App\Domain\Assessments\Actions\UpdateAssessment;
 use App\Domain\Assessments\Enums\AssessmentStatus;
 use App\Domain\Assessments\Exceptions\AssessmentLifecycleException;
 use App\Domain\IAM\AuditContext;
 use App\Domain\Tenancy\Enums\OrganizationRole;
 use App\DTOs\CreateAssessmentDto;
+use App\DTOs\UpdateAssessmentDto;
 use App\Models\ApiSpecification;
 use App\Models\ApiSpecificationVersion;
 use App\Models\Application;
@@ -15,6 +17,7 @@ use App\Models\Environment;
 use App\Models\Organization;
 use App\Models\OrganizationMembership;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -168,6 +171,19 @@ describe('Creating assessments', function () {
             ->assertJsonPath('data.authorized_from', null);
     });
 
+    it('counts the title in characters, not bytes', function (string $title, int $status) {
+        $owner = User::factory()->create();
+        [$environment, $version] = assessableTreeOf($owner, organizationFor($owner));
+
+        asToken($owner, 'POST', environmentAssessmentsUrl($environment), validAssessmentPayload($version, ['title' => $title]))
+            ->assertStatus($status);
+
+        expect(Assessment::pluck('title')->all())->toBe($status === 201 ? [$title] : []);
+    })->with([
+        '150 emoji' => [str_repeat("\u{1F600}", 150), 201],
+        '151 accented letters' => [str_repeat("\u{00E9}", 151), 422],
+    ]);
+
     it('answers 409 when the project, application, environment or specification is archived', function (string $archived) {
         $owner = User::factory()->create();
         $organization = organizationFor($owner);
@@ -295,7 +311,28 @@ describe('Listing assessments', function () {
         $organization = organizationFor($owner);
 
         asToken($owner, 'GET', assessmentsApiUrl($organization, "?{$query}"))->assertUnprocessable();
-    })->with(['status=archived', 'environment=not-a-ulid', 'application[]=x']);
+    })->with(['status=archived', 'environment=not-a-ulid', 'application[]=x', 'status=DRAFT', 'status[]=draft']);
+
+    it('answers a page past the end, an oversized per_page and a page that is not a number with the defaults', function () {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+        [$environment, $version] = assessableTreeOf($owner, $organization);
+        $creator = $owner->organizationMemberships()->sole();
+        foreach (range(1, 16) as $ignored) {
+            draftOf($environment, $version, $creator);
+        }
+
+        asToken($owner, 'GET', assessmentsApiUrl($organization, '?page=99'))->assertOk()
+            ->assertJsonPath('data', [])
+            ->assertJsonPath('meta.current_page', 99);
+        $oversized = asToken($owner, 'GET', assessmentsApiUrl($organization, '?per_page=1000'))->assertOk()
+            ->assertJsonPath('meta.per_page', 15);
+        $notANumber = asToken($owner, 'GET', assessmentsApiUrl($organization, '?page=abc'))->assertOk()
+            ->assertJsonPath('meta.current_page', 1);
+
+        expect($oversized->json('data'))->toHaveCount(15)
+            ->and($notANumber->json('data'))->toHaveCount(15);
+    });
 
     it('does not list another organization through its URL, nor to a non-member', function () {
         $owner = User::factory()->create();
@@ -344,6 +381,38 @@ describe('Showing assessments', function () {
         asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$cancelled->id}"))->assertOk()
             ->assertJsonPath('data.status', 'cancelled')
             ->assertJsonPath('data.cancellation_reason', 'The pilot was postponed.');
+    });
+
+    // The copy is only written at the start, so a draft cancelled before it
+    // shows none, not the environment's current authorization.
+    it('shows no authorization for an assessment cancelled before the start', function () {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+        [$environment] = assessableTreeOf($owner, $organization);
+        $environment->forceFill(['authorized_scope' => 'api.staging.example.test, read-only accounts', 'authorization_reference' => 'SOW-3'])->save();
+        $cancelled = Assessment::factory()->cancelled()->create(['environment_id' => $environment->id]);
+
+        expect($environment->fresh()->responsible_membership_id)->not->toBeNull()
+            ->and($cancelled->fresh()->started_at)->toBeNull();
+
+        asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$cancelled->id}"))->assertOk()
+            ->assertJsonStructure(['data' => ['authorized_scope', 'authorization_reference', 'responsible_membership_id']])
+            ->assertJsonPath('data.status', 'cancelled')
+            ->assertJsonPath('data.authorized_scope', null)
+            ->assertJsonPath('data.authorization_reference', null)
+            ->assertJsonPath('data.responsible_membership_id', null);
+    });
+
+    it('shows a draft whose environment is archived', function () {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+        [$environment, $version] = assessableTreeOf($owner, $organization);
+        $assessment = draftOf($environment, $version, $owner->organizationMemberships()->sole());
+        $environment->forceFill(['archived_at' => now()])->save();
+
+        asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$assessment->id}"))->assertOk()
+            ->assertJsonPath('data.id', $assessment->id)
+            ->assertJsonPath('data.status', 'draft');
     });
 
     it('returns 404 for an assessment of another organization on every route', function (string $method, string $suffix) {
@@ -525,6 +594,30 @@ describe('Cancelling assessments', function () {
 
         expect($assessment->fresh()->status)->toBe(AssessmentStatus::Draft)
             ->and(AuditLog::where('action', 'assessment_cancelled')->exists())->toBeFalse();
+    });
+
+    // The policy decides the reach before the lifecycle, so the state of an
+    // assessment out of reach does not leak as a 409.
+    it('answers 403, not 409, to a member cancelling a colleague\'s assessment that is already cancelled', function () {
+        $member = User::factory()->create();
+        $organization = organizationFor($member, OrganizationRole::Member);
+        $colleague = addMemberTo($organization, OrganizationRole::Member);
+        [$environment] = assessableTreeOf($member, $organization);
+        $assessment = Assessment::factory()->cancelled()->create([
+            'environment_id' => $environment->id,
+            'created_by_membership_id' => $colleague->organizationMemberships()->sole()->id,
+        ]);
+        $before = $assessment->fresh();
+
+        asToken($member, 'POST', assessmentsApiUrl($organization, "/{$assessment->id}/cancel"), ['cancellation_reason' => 'Not mine either.'])
+            ->assertForbidden();
+
+        $after = $assessment->fresh();
+        expect($after->status)->toBe(AssessmentStatus::Cancelled)
+            ->and($after->cancellation_reason)->toBe('The pilot was postponed.')
+            ->and($after->finished_by_membership_id)->toBe($before->finished_by_membership_id)
+            ->and($after->finished_at->toDateTimeString())->toBe($before->finished_at->toDateTimeString())
+            ->and(AuditLog::where('action', 'assessment_cancelled')->count())->toBe(0);
     });
 
     it('lets an owner and a manager cancel any assessment of the organization', function (OrganizationRole $role) {
@@ -858,5 +951,98 @@ describe('Assessment lifecycle exceptions', function () {
         asToken($owner, 'PATCH', assessmentsApiUrl($organization, "/{$assessment->id}"), ['title' => 'Late'])->assertConflict();
 
         Exceptions::assertNotReported(AssessmentLifecycleException::class);
+    });
+});
+
+// P4-T05: probes recorded in the T04 adversarial verification.
+describe('Assessment API authentication and token abilities', function () {
+    it('answers 403 to a token without the ability its method needs and writes nothing', function () {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+        [$environment, $version] = assessableTreeOf($owner, $organization);
+        $assessment = draftOf($environment, $version, $owner->organizationMemberships()->sole());
+        $before = (array) DB::table('assessments')->where('id', $assessment->id)->first();
+
+        asToken($owner, 'POST', environmentAssessmentsUrl($environment), validAssessmentPayload($version), abilities: ['read'])
+            ->assertForbidden();
+        asToken($owner, 'PATCH', assessmentsApiUrl($organization, "/{$assessment->id}"), ['title' => 'Renamed'], abilities: ['read'])
+            ->assertForbidden();
+        asToken($owner, 'POST', assessmentsApiUrl($organization, "/{$assessment->id}/cancel"), ['cancellation_reason' => 'No ability.'], abilities: ['read'])
+            ->assertForbidden();
+        asToken($owner, 'GET', assessmentsApiUrl($organization), abilities: ['write'])
+            ->assertForbidden();
+        asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$assessment->id}"), abilities: ['write'])
+            ->assertForbidden();
+
+        expect(Assessment::count())->toBe(1)
+            ->and((array) DB::table('assessments')->where('id', $assessment->id)->first())->toBe($before)
+            ->and(AuditLog::whereIn('action', ['assessment_created', 'assessment_updated', 'assessment_cancelled'])->count())->toBe(0);
+    });
+
+    it('answers 401 without a token on every route', function () {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+        [$environment, $version] = assessableTreeOf($owner, $organization);
+        $assessment = draftOf($environment, $version, $owner->organizationMemberships()->sole());
+        $before = (array) DB::table('assessments')->where('id', $assessment->id)->first();
+        app('auth')->forgetGuards();
+
+        $this->getJson(assessmentsApiUrl($organization))->assertUnauthorized();
+        $this->getJson(assessmentsApiUrl($organization, "/{$assessment->id}"))->assertUnauthorized();
+        $this->postJson(environmentAssessmentsUrl($environment), validAssessmentPayload($version))->assertUnauthorized();
+        $this->patchJson(assessmentsApiUrl($organization, "/{$assessment->id}"), ['title' => 'Renamed'])->assertUnauthorized();
+        $this->postJson(assessmentsApiUrl($organization, "/{$assessment->id}/cancel"), ['cancellation_reason' => 'No token.'])->assertUnauthorized();
+
+        expect(Assessment::count())->toBe(1)
+            ->and((array) DB::table('assessments')->where('id', $assessment->id)->first())->toBe($before)
+            ->and(AuditLog::whereIn('action', ['assessment_created', 'assessment_updated', 'assessment_cancelled'])->count())->toBe(0);
+    });
+
+    it('answers 404, never 500, to an id that is not a ULID', function (string $method, string $suffix) {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+
+        asToken($owner, $method, assessmentsApiUrl($organization, "/not-a-ulid{$suffix}"), ['title' => 'Renamed', 'cancellation_reason' => 'Not an id.'])
+            ->assertNotFound();
+    })->with([
+        'show' => ['GET', ''],
+        'update' => ['PATCH', ''],
+        'cancel' => ['POST', '/cancel'],
+    ]);
+});
+
+// P4-T05 (G3): audit is atomic with the write (ADR-0005).
+describe('Assessment writes whose audit entry cannot be stored', function () {
+    it('creates no assessment when the audit entry of the creation fails', function () {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+        [$environment, $version] = assessableTreeOf($owner, $organization);
+        AuditLog::creating(fn () => throw new RuntimeException('Audit storage unavailable.'));
+
+        expect(fn () => CreateAssessment::execute(
+            $organization,
+            $environment->application,
+            $environment,
+            new CreateAssessmentDto('Pilot assessment', $version->id, null, null),
+            $owner,
+            new AuditContext($owner->id),
+        ))->toThrow(RuntimeException::class, 'Audit storage unavailable.');
+
+        expect(Assessment::where('environment_id', $environment->id)->count())->toBe(0);
+    });
+
+    it('keeps the stored title when the audit entry of the update fails', function () {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+        [$environment, $version] = assessableTreeOf($owner, $organization);
+        $assessment = draftOf($environment, $version, $owner->organizationMemberships()->sole());
+        $title = $assessment->title;
+        AuditLog::creating(fn () => throw new RuntimeException('Audit storage unavailable.'));
+
+        expect(fn () => UpdateAssessment::execute($organization, $assessment, new UpdateAssessmentDto(['title' => 'Renamed']), new AuditContext($owner->id)))
+            ->toThrow(RuntimeException::class, 'Audit storage unavailable.');
+
+        expect($assessment->fresh()->title)->toBe($title)
+            ->and($assessment->fresh()->status)->toBe(AssessmentStatus::Draft);
     });
 });
