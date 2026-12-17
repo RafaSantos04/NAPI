@@ -12,7 +12,7 @@
 | T02 | tabela `assessments` (FKs compostas, CHECKs, triggers), model, enum e factory | concluída (2026-12-02) |
 | T03 | transições por Actions e `napi_guard_assessment_history()` | implementada (2026-12-13), em revisão |
 | T04 | permissões `assessments.*`, Policy e API | implementada (2026-12-15), em revisão |
-| T05 | testes de lifecycle e isolamento | — |
+| T05 | testes de lifecycle e isolamento | implementada (2026-12-17), em revisão |
 | T06 | autorização e escopo: cópia e confirmação por hash | — |
 | T07 | checklist | — |
 | T08 | JUDGE e documentação | — |
@@ -337,6 +337,22 @@ Cada decisão foi contestada por ao menos um cenário concreto, em teste Pest
 com token bearer real (`tests/Feature/Assessments/AssessmentApiTest.php`,
 salvo indicação).
 
+> **Correção (P4-T05, 2026-12-17).** A frase acima não valia para todas as
+> linhas. Algumas linhas de QE, EA e SA registravam sondagens feitas durante
+> as revisões, sem teste versionado: token só `read` ou só `write`, 401 sem
+> token, id que não é ULID, `page=99`, `per_page`, `page=abc`, `DRAFT` e
+> `status[]`, 150 emojis e 151 "é", `show` sob Environment arquivado e member
+> cancelando o assessment já cancelado de um colega. O T05 converteu essas
+> sondagens em testes (P1 a P7 e G5, abaixo). Continuam como sondagem, sem
+> teste versionado, também depois do T05 (achado EA-2 da Engineering
+> Assurance): T3 (SA), token só de escrita cancelando o rascunho de um colega
+> (os testes de token só `write` cobrem apenas GET); T2 (SA), membro das
+> organizações A e B julgado pela membership da organização da URL no
+> `cancel_own` (só a Action tem teste); T4 (SA), valores extremos de `page`,
+> coberto em parte (sem `page=0`, `-1` ou `page[]`). As linhas de mutação, a
+> medição do T10 e o resíduo de concorrência não são testes. As demais linhas
+> não foram reauditadas uma a uma.
+
 | Decisão | Cenário adversarial | Resultado (teste) | Por que a opção se mantém | O que faria escolher a alternativa |
 |---|---|---|---|---|
 | T1 | `POST .../start` e `.../complete` no assessment de um owner; `DELETE`; varredura das rotas com "assessments" | 404, 404, 405, e só as cinco rotas existem (`has no start, complete or delete route`); `AssessmentEntrypointTest` segue verde | §6.5 e decisão do Owner de 2026-12-06: nada alcançável antes do T06 e do T07 | a integração do T06 e do T07, com aprovação do Owner para alterar o teste de entrada |
@@ -469,3 +485,163 @@ interface, base class ou helper novo.
 - Concorrência de `PATCH` e `cancel` simultâneos: ambos tomam o assessment
   `FOR UPDATE` pelo `AssessmentLock`; verificado só por leitura do código,
   como o RK4 do T03.
+
+## T05 — Testes de lifecycle e isolamento (2026-12-17)
+
+Só testes: nenhuma linha de código de produto, migration, rota, `phpunit.xml`
+ou `tests/Pest.php` mudou. Risco **R3**: os testes são a evidência de
+fronteiras de lifecycle, autorização e tenancy, e um teste errado daria falsa
+garantia. Escopo aprovado pelo Engineering Owner em 2026-12-17 (opção C1):
+matriz de rastreabilidade, as lacunas G1 a G5, a conversão das sondagens que
+faltavam (P1 a P7) e a correção do cabeçalho da verificação adversarial do T04.
+
+Os testes foram escritos pelo primeiro piloto de WRITE real supervisionado
+(AGENT-INFRA-03): um worker isolado, sem banco de dados no sandbox, que devolveu
+só um patch. O Engineering Manager leu o patch inteiro e o aplicou sem
+mudanças. Métricas e controles da capacidade ficam na
+[EXECUTION_MATRIX](../../../.engineering/management/EXECUTION_MATRIX.md), não
+aqui.
+
+### Rastreabilidade
+
+Arquivos: TT = `AssessmentTransitionTest.php`, API = `AssessmentApiTest.php`,
+HG = `AssessmentHistoryGuardTest.php`, IN = `AssessmentIntegrityTest.php`,
+EN = `AssessmentEntrypointTest.php`,
+UT = `tests/Unit/Domain/Assessments/Enums/AssessmentStatusTest.php`, RC =
+`tests/Feature/Security/RouteCoverageTest.php`.
+
+| Item | Testes | Situação depois do T05 |
+|---|---|---|
+| A1 estados finais | UT; TT "refuses every transition..."; HG "never changes a final row" | coberto |
+| A2 e U5/S2 motivo do `cancel` | TT (motivo vazio, ordem da checagem, motivo gravado como veio); API (422 e 2000) | coberto; NBSP segue UNKNOWN (ENG-FIND-038) |
+| A3 ancestrais e responsável | TT "freezes every transition", "releases ... restored", responsável inativo | coberto |
+| A4 trigger | HG | coberto |
+| A5 Actions, 409, `status` | UT; TT 409; IN; API ignora `status` | coberto |
+| A6 ordem de lock | TT ordem das transições; **G1** decisão por leitura feita dentro da Action, não pelo model recebido; **G2** ordem do `UpdateAssessment` | parcial: a ordem dos locks e a releitura dentro da Action estão cobertas; que essa releitura seja a travada vem da leitura do código (`AssessmentLock`, `$locked` em cada Action), não destes testes; espera real de lock **não** provada (RK4) |
+| A7 auditoria na transação | TT (transições); **G3** create e update | coberto |
+| U1 pontas da janela, U2 status da membership, U3 especificação como ancestral, U4 título editável, U5 tamanho máximo | TT e API (testes do T03 e do T04) | coberto |
+| U6 | — | **UNKNOWN**: citado como "U1–U6" na decisão do T03, sem definição em nenhum documento versionado; não reconstruído |
+| Opção A (cópia do escopo) | TT "copies the environment row it locked..." | coberto |
+| T1 sem `start`, `complete`, `delete` | API; EN | coberto |
+| T2 papéis e `cancel_own` | API; **G5** 403 antes de 409 | coberto |
+| T3 tenant | API 404 entre organizações, não membro, administrador global, Policy sem binding; RC; **P1** abilities do token; **P2** 401; **P3** id que não é ULID | coberto |
+| T4 listagem | API; **P4** bordas da paginação; **P5** `DRAFT` e `status[]` | coberto |
+| T5 criação | API | coberto |
+| T6 `PATCH` | API; **G2**; **G1e** e **G1f** | coberto |
+| T7 limites | API; **P6** 150 emojis (201) e 151 "é" (422) | coberto |
+| T8 leitura | API; **G4** cancelado antes do início mostra escopo `null`; **P7** `show` sob Environment arquivado | coberto |
+| T9 auditoria da API | API; **G3** | coberto |
+| T10 plano da listagem | medição (`EXPLAIN`), não teste | não se aplica |
+
+### Testes adicionados
+
+| Id | Arquivo, bloco | O que prova |
+|---|---|---|
+| G1a a G1f | TT, "Assessment decisions taken on the locked row" | com um model carregado antes da primeira chamada, a segunda decide por uma leitura feita dentro da Action, não pelo model recebido: start×start, cancel×cancel, complete→cancel, cancel→complete, `PATCH`→cancel (o cancel mantém o título novo, sem atualização perdida) e cancel→`PATCH` (recusado, 409 na API) |
+| G2 | TT, "Assessment update locks" | `UpdateAssessment` trava projects, applications, api_specifications e environments em `FOR SHARE` e o assessment em `FOR UPDATE`, nessa ordem |
+| G3 | API, "Assessment writes whose audit entry cannot be stored" | falha da auditoria desfaz a criação e a edição (ADR-0005) |
+| G4 | API, "Showing assessments" | cancelado antes do início: escopo, referência e responsável `null` |
+| G5 | API, "Cancelling assessments" | member cancelando assessment já cancelado de um colega recebe 403, não 409; nada muda |
+| P1 a P3 | API, "Assessment API authentication and token abilities" | 403 por ability do token sem gravar nada; 401 sem token em todas as rotas; 404, nunca 500, para id que não é ULID |
+| P4 a P7 | API, listagem, criação e leitura | `page=99`, `per_page=1000`, `page=abc`; `DRAFT` e `status[]` dão 422; título contado em caracteres; `show` sob Environment arquivado dá 200 |
+
+**PATCH × cancel.** Os testes G1e e G1f seguem a derivação aprovada pelo Owner
+a partir das regras existentes (T6 e A1), sem regra de negócio nova: as
+operações se serializam; as duas ordens de chegada são válidas; não há
+atualização perdida; um `PATCH` que chega depois do cancel recebe 409.
+
+**O que o T05 não prova.** Os testes rodam em sequência, numa só conexão:
+mostram o resultado de cada ordem de chegada e que a decisão vem de uma
+leitura feita dentro da Action, não do model recebido; não mostram uma
+intercalação concorrente nem que essa leitura seja a travada. Uma Action que
+lesse o status com um SELECT sem lock, decidisse e só depois tomasse o
+`AssessmentLock` passaria em todos os testes do T05: o G1 roda em sequência, e
+os testes de ordem de lock só olham as consultas `FOR SHARE` e `FOR UPDATE`.
+É a regressão que o Owner citou ao recusar o C2. A segunda barreira é o
+trigger `napi_guard_assessment_history()` (HG), mas ela é parcial: recusa
+escrever numa linha final ou refazer um início já gravado, então essas corridas
+apareceriam como erro do banco; não cobre um `PATCH` só de título que chegue
+depois de um início, porque o par `in_progress` → `in_progress` é permitido e
+o título não está entre as colunas congeladas. Essa intercalação quebraria em
+silêncio a regra "título editável só em rascunho". Hoje ela não é alcançável
+por HTTP, porque ainda não há rota de início (T06/T07). Um teste de query log
+numa só conexão, afirmando que nenhum SELECT simples em `assessments` vem
+antes do `FOR UPDATE`, mataria essa mutação. Ficou fora do T05 porque está
+fora do escopo C1 e a intercalação ainda não é alcançável; além disso,
+exigiria nova sessão do worker. Deve entrar junto do T06/T07, quando a rota de início
+existir, ou antes, se o `AssessmentLock` mudar ou se o JUDGE do T08 pedir
+evidência além da leitura do código (achado SA-3 da Security Assurance). **RK4 continua aberto**, assim como o
+resíduo de `PATCH` e `cancel` simultâneos do T04. A suíte com duas conexões
+(`DatabaseTruncation`, `lock_timeout`, mudança em `phpunit.xml` e `Pest.php`)
+foi recusada pelo Owner nesta task: aumenta infraestrutura sem provar a
+regressão mais relevante (decidir por uma leitura sem lock antes de tomar o
+lock). Se a Engineering Assurance ou o JUDGE do T08 lerem a ADR-0015 como
+exigindo uma intercalação executada, isso volta como decisão própria.
+
+### Validação
+
+| Verificação | Resultado |
+|---|---|
+| Os dois arquivos, no host | 178 testes, 727 asserções, todos verdes na primeira execução |
+| `composer test` | 1200 testes, 5767 asserções, verde |
+| `composer lint` | verde |
+| `composer analyse` | 0 erros |
+| Mutações (QE) | 19 executadas, 18 mortas; ver abaixo |
+| QE | PASS WITH NOTES; cada arquivo roda sozinho (104 e 74 testes) |
+
+Mutações do QE, cada uma aplicada sozinha e desfeita depois (`app/` e
+`routes/` limpos ao fim):
+
+- **Mortas:**
+  - estado lido do model recebido em vez da linha relida pela Action, em
+    `start`, `complete`, `cancel` e `PATCH` (G1; o G1e sozinho não
+    discrimina essa mutação, porque o Eloquent grava só as colunas alteradas);
+  - `UpdateAssessment` sem o `AssessmentLock`, e `FOR UPDATE` trocado por
+    `FOR SHARE` (G2);
+  - evento de auditoria depois do commit, no create e no update (G3);
+  - escopo do Environment exibido para cancelado ou para todo status (G4);
+  - `authorize()` do cancel liberando assessment já cancelado (G5);
+  - grupo de rotas sem `token.ability` (P1) e sem `auth:sanctum` (P2);
+  - `per_page` vindo do cliente (P4);
+  - `DRAFT` aceito (P5);
+  - título medido em bytes, e limite trocado para 1000 (P6);
+  - `show` com 409 sob Environment arquivado (P7).
+- **Sobreviveu: binding por `where('id', ...)` simples.** É uma mutação
+  equivalente: a coluna é texto, então um id que não é ULID também dá 404. O
+  P3 fixa o contrato (404, nunca 500), não o mecanismo.
+- **Notas do QE, sem bloqueio:**
+  - o P4 não cobre `page=0`, `page=-1` nem `page[]`;
+  - o caso `status[]=draft` não foi isolado por mutação própria;
+  - o G2 lê a ordem de lock no texto SQL, o que é frágil se a gramática mudar;
+  - o P7 prova só o rascunho; em andamento ou concluído, o `show` lê a cópia
+    do próprio assessment;
+  - o teste de 150 emojis e 151 "é" usa uma condicional para o valor esperado.
+
+  O EM aceitou as notas como estão: nenhuma muda o que os testes provam nem
+  os critérios de aceite do T05; cobri-las exigiria, além disso, uma nova
+  sessão do worker, com re-import.
+
+### Engineering Gate
+
+| Componente | Precisa existir? | Já existia? | Laravel/PHP/PostgreSQL resolve? | Precisa ser vulnerável de verdade? | Decisão |
+|---|---|---|---|---|---|
+| Testes G1, G2, G3, G4, G5 e P1 a P7 | sim: lacunas reais da matriz | os padrões de cada arquivo (Actions diretas, query log, `AuditLog::creating`, `asToken`) | Pest e `RefreshDatabase` | não se aplica | criados nos dois arquivos existentes |
+| Helper ou função global nova | não: os helpers do arquivo bastam | — | — | não se aplica | nenhum criado |
+| Suíte de concorrência com duas conexões | não nesta task (C1) | — | `DatabaseTruncation`, segunda conexão, `lock_timeout` | não se aplica | não criada (decisão do Owner) |
+
+Sem Abstraction Review: nenhuma interface, base class ou helper novo.
+
+### Resíduos e pontos abertos
+
+- **RK4** e o resíduo de concorrência do T04 seguem abertos (acima).
+- **U6 = UNKNOWN.** Se aparecer evidência versionada ou uma decisão anterior,
+  ela vai ao Owner antes de qualquer definição.
+- A frase do cabeçalho da verificação adversarial do T04 foi corrigida; três
+  linhas de SA continuam como sondagem (a correção as nomeia) e as linhas que
+  já citavam um teste não foram reauditadas uma a uma. Converter essas linhas
+  em testes só se o JUDGE do T08 usar a tabela do T04 como evidência de
+  conformidade.
+- Uma leitura sem lock antes do `AssessmentLock` passaria nos testes do T05
+  (acima, "O que o T05 não prova"). O trigger é uma barreira só parcial: não
+  cobre um `PATCH` só de título depois de um início. O teste de query log
+  entra junto do T06/T07 (achado SA-3).
