@@ -1398,6 +1398,30 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     runner appends to every brief ("Do not commit, push, tag, release, or
     open a pull request"); not merging is a brief rule only. Neither is a
     technical block.
+- **Update 2026-12-16 (AGENT-INFRA-02, direct extension of the same
+  exposure; no new finding):** ACL evidence from `icacls` on the checkout
+  root and on `.env` (metadata only; the file was not read). The root carries
+  explicit `(OI)(CI)(M)` entries for the group `CodexSandboxUsers` and for
+  two capability SIDs (the local group is from the VS Code OpenAI
+  ChatGPT/Codex extension, local users `CodexSandboxOffline` and
+  `CodexSandboxOnline` since 2026-09-06), and an inherited `(RX,W)` entry for
+  `BUILTIN\Users`; `.env` inherits `(M)` for those three and `(RX,W)` for
+  `BUILTIN\Users`. So any local identity can read `.env` by absolute path and
+  the Codex sandbox identities can modify it, independent of any worker
+  brief. No ACL was changed (Owner decision D9). What the barrier shows for
+  the sandbox path: the pilot worker runs in a WSL2 distribution whose
+  filesystem has no Windows drive (`/mnt/c` and `/mnt/z` absent, no 9p or
+  drvfs mount), the clone holds no `.env`, absolute and parent paths to the
+  Windows `.env` fail, and interop to host executables has no effect
+  (probe list in
+  [`.engineering/tooling/isolated-worker/`](../tooling/isolated-worker/README.md)).
+  The probes show the exposure closed for workers inside the barrier only; the lead,
+  Agent-tool instances and the Codex extension keep the ACL exposure above.
+  The finding stays OPEN. Analysis of a distinct boundary: the network
+  surface the sandbox sees on the host (reachable RDP, SMB, remote-desktop
+  and sync ports on the LAN address; PostgreSQL and MySQL filtered) is a
+  different boundary from file exposure; it is proposed to the Engineering
+  Manager as a candidate finding, not created here.
 - **Impact:** a worker given a brief that does not forbid it, or that
   follows a hostile instruction found in the files it reads, can read and
   quote a secret in its result, which the Engineering Manager then receives.
@@ -1490,8 +1514,97 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
     option 2); (b) narrowing or removing the `gh` login on the work
     machine. Options for the Owner, not decisions; the 2026-12-14 decision
     does not choose them.
+- **Update 2026-12-16 (AGENT-INFRA-02):** pilot status. The Owner approved
+  the option-3 pilot (decision of 2026-12-16,
+  [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)) with a WSL2 distribution
+  as the first pilot isolation runtime, and the runtime-agnostic Isolation
+  Contract of [EXECUTION_MATRIX.md §5.1](EXECUTION_MATRIX.md#51-isolation-contract).
+  Implemented and probed by the implementer; the independent Quality
+  Engineering, Engineering Assurance and Security Assurance reviews then ran
+  (update of 2026-12-17 below). The
+  finding **stays OPEN**: closure is the Engineering Owner's decision after
+  Security Assurance has tried to break the barrier. Alethe WRITE is
+  authorized only inside this barrier for synthetic tasks and is disabled
+  again afterwards. Network evidence (pilot reference runtime, Windows 10 with
+  WSL NAT; no mirrored networking, DNS tunneling or Hyper-V firewall by
+  `VMCreatorId`): before mitigation the sandbox reached RDP, SMB, RPC,
+  remote-desktop, sync and hypervisor ports on the host addresses, while
+  PostgreSQL (5432) and MySQL (3306) were filtered. Windows rule F1 (inbound
+  block on the `vEthernet (WSL)` interface, applied by the Owner) closed the
+  NAT gateway address only and broke the gateway DNS. Rule F2 (block on the
+  WSL subnet) had no effect and was removed: WinNAT hairpin rewrites the
+  source of sandbox traffic to the host's own address, so no Windows inbound
+  rule can separate it. Guest-side filter O1 (nftables, reject of private,
+  link-local, CGNAT and multicast destinations) plus public DNS inside the
+  distro closed every host address: 0 open ports on 7 host addresses (the guest's own loopback was a
+  control; Windows loopback services are unreachable by design with
+  `localhostForwarding=false` and are not measured by the probe) and
+  IPv6 unreachable, with DNS, the provider API host, packagist and github
+  working. The residual trust base for that boundary is the non-root worker
+  plus the guest kernel. D3 amendment (2026-12-16): the current Console offers
+  only organization-scoped keys, so the dedicated key selects its workspace per
+  request (header) and its exposure does not guarantee the workspace
+  restriction; recorded as a residual risk of the credential mechanism. Residual risk
+  of the credential itself: the worker can read its key, the `Bash` tool is
+  allowed and egress to public hosts is open, so a prompt-injected task could
+  send the key to a public host; accepted for the pilot (dedicated service
+  account, workspace spend limit, revocable key, synthetic tasks). It would
+  change with non-synthetic tasks or a key that is not tightly limited, via an
+  FQDN egress allowlist or a key-holding proxy outside the sandbox (a key-holding
+  proxy needs a listener outside the sandbox: on the host, which contradicts
+  "no host surface", or in another VM or a cloud service). Persistence between
+  sessions is bounded, not eliminated: the pilot makes the start-up, launcher,
+  binary and settings surfaces root-owned or immutable, and a manifest of
+  the other worker-writable surfaces is to be checked before each session (manual
+  pre-session step, not enforced); the manifest does not cover global
+  Composer plugins, the clone's ignored `vendor/` and bootstrap caches, ignored
+  agent-configuration files in the clone, caches or temporary directories. The
+  key is therefore rotated only with a re-import of the distro, and
+  check-then-wipe or re-import is required before any non-synthetic or
+  unattended WRITE session (not implemented). Details:
+  [`.engineering/tooling/isolated-worker/README.md`](../tooling/isolated-worker/README.md).
+- **Update 2026-12-17 (AGENT-INFRA-02 reviews and pilot verdict):** Quality
+  Engineering PASS WITH NOTES; Engineering Assurance PASS WITH NOTES after
+  one round of changes; Security Assurance objected three times on the
+  patch pre-apply checks and the persistence controls, which stopped the
+  loop for an Engineering Owner decision (Option A, 2026-12-16,
+  [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)). Security Assurance
+  then ran targeted checks only. Each found one more way for patch content
+  to look different to the reviewer than to the interpreter (R15-1 binary
+  hunks; R16-1 U+2028/U+2029 and other invisible characters; R17-1
+  invisible, space-like and homoglyph characters merging into identifiers;
+  R18-2 a file-type gap in the listing step). Each was fixed under an Owner
+  decision or as a correction of an approved step, and the hand-off now has
+  four pre-apply aids (path regex, path character allowlist, content
+  denylist, mandatory non-ASCII listing). Whole-patch review stays the
+  primary control. Security Assurance final verdict: PASS, with the
+  recommendation PILOT PASS WITH LIMITATIONS; its two follow-up
+  tightenings (quoted patch header names rejected by the listing step;
+  agent-instruction Markdown names such as `CLAUDE.local.md` added to the
+  path regex) were applied afterwards and checked by the Engineering
+  Manager only. Engineering Manager
+  consolidation: **PILOT PASS WITH LIMITATIONS**, restricted to synthetic,
+  supervised and reviewed WRITE; it does not authorize real product work,
+  unattended execution or long-lived sandbox state. Before those, the Owner
+  requires a new evaluation of per-session or per-task re-import or wipe,
+  ephemeral home and workspace, a disposable sandbox, controls outside the
+  guest, and denylist hardening versus a content allowlist or normalization
+  policy. Residual risks recorded by Security Assurance: host execution
+  after a patch is applied (the aids have incomplete lists); the guest
+  kernel as trust base; key exfiltration through open egress; in-sandbox
+  persistence outside the non-exhaustive manifest; items not reviewed (F1
+  after a reboot, router hairpin to the WAN address, hv_sock listeners,
+  project agent files loaded inside the sandbox); the single-distro
+  assumption; caller-side `LD_PRELOAD` through `WSLENV`; repository
+  publication details (SA-7, the Owner's call). Closing this finding is the
+  Owner's decision, after the provider-credential evidence the Owner listed
+  is recorded without secret values: real cost and tokens of the run, key
+  expiry, workspace spend limit, auto-reload off and minimal balance, a
+  service account without an administrative role, and whether the other
+  workspaces of the organization hold sensitive data. Alethe WRITE is
+  disabled again (`mode show` off).
 - **Next step:** the option-3 pilot runs as a separate governed task
-  (proposed id AGENT-INFRA-02, not started) or an explicitly governed
+  (AGENT-INFRA-02, run on 2026-12-16 and 2026-12-17; see the updates above) or an explicitly governed
   subtask, with: a threat model; the isolation mechanism; the effective
   permissions; negative proof that GitHub and `gh` are unreachable; proof
   that controlled local write still works; rollback; independent Security
