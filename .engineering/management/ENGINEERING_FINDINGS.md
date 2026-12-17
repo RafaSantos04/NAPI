@@ -1581,8 +1581,9 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   recommendation PILOT PASS WITH LIMITATIONS; its two follow-up
   tightenings (quoted patch header names rejected by the listing step;
   agent-instruction Markdown names such as `CLAUDE.local.md` added to the
-  path regex) were applied afterwards and checked by the Engineering
-  Manager only. Engineering Manager
+  path regex) were applied afterwards, checked by the Engineering Manager,
+  and confirmed by a targeted Security Assurance check (PASS, 2026-12-17,
+  requested by the Owner at the close-out). Engineering Manager
   consolidation: **PILOT PASS WITH LIMITATIONS**, restricted to synthetic,
   supervised and reviewed WRITE; it does not authorize real product work,
   unattended execution or long-lived sandbox state. Before those, the Owner
@@ -1603,6 +1604,21 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   service account without an administrative role, and whether the other
   workspaces of the organization hold sensitive data. Alethe WRITE is
   disabled again (`mode show` off).
+- **Update 2026-12-17 (close-out):** the Owner accepted the result PILOT PASS
+  WITH LIMITATIONS, kept this finding **OPEN** and authorized one first real
+  product supervised WRITE pilot task under the conditions of
+  [EXECUTION_MATRIX.md §5](EXECUTION_MATRIX.md#5-worker-authority) (decision
+  in [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); that task is not yet
+  defined (AGENT-INFRA-03). In a confirming decision the same day the Owner
+  stated that the close-out is the new evaluation the Option A and R16-1
+  decisions required before real product WRITE, for that one supervised task
+  only, which supersedes the "before real product work" wording of the
+  previous update; that the runtime is re-imported with a new dedicated
+  credential and re-validated before that task; and that synthetic Alethe
+  WRITE runs happen only as part of that task's preparation. Of the two
+  conditions the Owner set before a closure decision, the Security Assurance
+  check of the round-20 hardenings is done (PASS); the non-secret
+  provider-credential evidence is still pending with the Owner.
 - **Next step:** the option-3 pilot runs as a separate governed task
   (AGENT-INFRA-02, run on 2026-12-16 and 2026-12-17; see the updates above) or an explicitly governed
   subtask, with: a threat model; the isolation mechanism; the effective

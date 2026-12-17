@@ -198,10 +198,43 @@ approved by the Engineering Owner (§5).
   run as Agent-tool instances. Owner decision of 2026-12-16 (AGENT-INFRA-02,
   D6): WRITE workers are authorized only inside the barrier of that pilot,
   only for synthetic tasks and controlled proofs (§5.1); this does not enable
-  WRITE as general behavior. After the pilot it is disabled again, until
-  Quality Engineering, Engineering Assurance and Security Assurance conclude,
-  the Engineering Manager consolidates the evidence and the Engineering Owner
-  decides the state of ENG-FIND-042 (§12).
+  WRITE as general behavior. That synthetic pilot ended with the Owner's
+  close-out of 2026-12-17 (next bullet), and the D6 authorization ended with
+  it.
+- Owner decisions of 2026-12-17 (AGENT-INFRA-02 close-out and its
+  confirmation, [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)): the
+  pilot result is PILOT PASS WITH LIMITATIONS, that is synthetic, supervised
+  and reviewed WRITE inside the Isolation Contract. The close-out is the new
+  evaluation that the Owner's Option A and R16-1 decisions of 2026-12-16
+  required before real product WRITE, and only for one task. Sequence:
+  synthetic supervised WRITE, then the AGENT-INFRA-02 close-out and new
+  evaluation, then **one** real product supervised WRITE task (AGENT-INFRA-03,
+  the product task still to be chosen), then new evidence, then a future
+  decision. That one task may run as an Alethe WRITE worker inside the
+  barrier (Recorder's reading: the Owner authorizes the next stage of this
+  pilot line, whose worker is the Alethe custom worker of §5.1). Conditions:
+  explicitly authorized per task; supervised by the Engineering Manager;
+  preceded by an Execution Advisory; small and reversible scope; before the
+  session the runtime is re-imported and re-provisioned with a new dedicated
+  credential, the Isolation Contract is re-validated and the minimum probes
+  are repeated, so no state accumulated in the synthetic sessions crosses
+  into product work (§5.1 persistence rule); the patch is reviewed in full
+  before it is applied (§5.1 hand-off); the worker does not commit, push or
+  merge; Quality Engineering, Engineering Assurance and Security Assurance
+  run as the task's risk level requires; the metrics go to the Execution
+  History (Appendix B). Synthetic Alethe WRITE runs are no longer a
+  free-standing capability: until AGENT-INFRA-03 they run only as part of
+  that task's sandbox re-validation and product-pilot preparation. Not
+  authorized: general product WRITE, unattended WRITE, autonomous WRITE,
+  long-lived WRITE sessions, persistent autonomous sandbox state, persistent
+  sandbox reuse across tasks, direct product commit by a worker, remote
+  integration authority. This does not enable Alethe WRITE as general
+  behavior and does not make the barrier an approved runtime. Before any
+  autonomous, unattended or long-lived stage new evaluations are required of
+  an ephemeral home, an ephemeral workspace, a disposable sandbox, controls
+  outside the guest, a structural Unicode policy (denylist versus content
+  allowlist or normalization; the three Unicode evasions of the pilot count
+  as evidence for a structural solution) and the persistence boundaries.
 - In V1, review roles that must run tests or database probes (Quality
   Engineer, Engineering Assurance, Security Assurance) are not run as
   orchestration-tool workers; they run as separate Agent-tool instances
@@ -218,7 +251,8 @@ inside an approved isolation runtime that evidences every property below.**
 The dependency is `WRITE worker → approved isolation runtime` in that scope,
 never `WRITE worker = <one runtime>`. Agent-tool implementers stay as they are
 today unless the Engineering Owner decides otherwise. The AGENT-INFRA-02 pilot
-barrier is the D6 exception (§5, §12): a runtime under review, not yet an
+barrier is the exception of §5 (Owner decisions of 2026-12-16, D6, and of
+2026-12-17; §12): a runtime under review, not yet an
 approved runtime. A runtime is approved by the Engineering Owner after independent Security Assurance
 review (§5, [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042)). Replacing
 a runtime (container, VM, cloud sandbox, ephemeral runner) changes no
@@ -489,13 +523,13 @@ its folder compared with the revision in `skills-lock.json`.
   shell and credential exposure of write-mode workers (§11.4), the missing
   read-only-with-shell mode (§11.4) and the unenforced concurrency rule
   (§8). Changing this needs a new Engineering Owner decision.
-- Exception (Owner decision of 2026-12-16, D6): Alethe WRITE units may run
-  only inside the AGENT-INFRA-02 isolation barrier (§5.1), only for
-  synthetic tasks and controlled proofs. Alethe WRITE stays disabled as
-  general behavior: it is disabled again after the pilot, until Quality
-  Engineering, Engineering Assurance and Security Assurance conclude, the
-  Engineering Manager consolidates and the Engineering Owner decides
-  ENG-FIND-042 (§12). No change to the pinned skill or its trust policy is
+- Exception (Owner decisions of 2026-12-16, D6, and of 2026-12-17): Alethe
+  WRITE units may run only inside the AGENT-INFRA-02 isolation barrier
+  (§5.1) and only within the scope of §5. The synthetic pilot ended on
+  2026-12-17; what remains is the single real product supervised pilot task
+  (AGENT-INFRA-03), with synthetic runs only as part of its sandbox
+  re-validation and preparation. Alethe WRITE stays disabled as general
+  behavior. No change to the pinned skill or its trust policy is
   made for it: a need of that kind comes back to the Engineering Owner.
 - Where the skill's own text says it should be used proactively or by
   default, this file prevails (§1).
@@ -689,12 +723,11 @@ unit does to state.
 - An orchestration-tool worker carries only READ units, or REVIEW units that
   run no command (§11.3). WRITE, TEST and SECURITY_PROBE units run as
   Agent-tool instances (WRITE via Alethe stays disabled per ENG-FIND-042).
-- WRITE via Alethe is disabled as general behavior. It is allowed only
-  inside the AGENT-INFRA-02 barrier, for synthetic tasks and controlled
-  proofs (§5.1, Owner decision of 2026-12-16, D6), and is disabled again
-  afterwards until Quality Engineering, Engineering Assurance and Security
-  Assurance conclude, the Engineering Manager consolidates the evidence and
-  the Engineering Owner decides the state of ENG-FIND-042 (§18.3).
+- WRITE via Alethe is disabled as general behavior. Inside the
+  AGENT-INFRA-02 barrier it is allowed only within the scope of §5 (Owner
+  decisions of 2026-12-16, D6, and of 2026-12-17): the single real product
+  supervised pilot task AGENT-INFRA-03, with synthetic runs only as part of
+  its sandbox re-validation and preparation (§18.3).
 
 ## 13. Execution unit
 
@@ -1044,14 +1077,16 @@ Model                    Codex
 Isolation                option-3 sandbox (ENG-FIND-042)
 Remote authority         none
 Status                   DISABLED / NOT AVAILABLE in V1.1, except
-                         inside the AGENT-INFRA-02 pilot barrier (D6)
+                         one supervised product pilot task inside the
+                         AGENT-INFRA-02 barrier (§5)
 ```
 
 WRITE via Alethe is disabled as general behavior. The isolation barrier of
 AGENT-INFRA-02 (§5.1) is a pilot under review, not yet an approved runtime:
-Alethe WRITE runs only inside it, for synthetic tasks (Owner decision of
-2026-12-16, D6), and returns to `DISABLED` afterwards until the Engineering
-Owner decides ENG-FIND-042 (§5). Isolated test workers with their
+the synthetic pilot (Owner decision of 2026-12-16, D6) ended on
+2026-12-17, and Alethe WRITE runs inside it only for the single real product
+supervised pilot task AGENT-INFRA-03, with synthetic runs only as part of its
+sandbox re-validation and preparation (Owner decisions of 2026-12-17, §5). Isolated test workers with their
 own databases (for example `napi_test_worker_01`, `napi_test_worker_02`,
 ephemeral databases) are not implemented, and
 `Max concurrent DB-test workers: 1` (§8) stays mandatory. ENG-FIND-041 and
