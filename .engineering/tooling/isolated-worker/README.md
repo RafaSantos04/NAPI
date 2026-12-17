@@ -191,9 +191,13 @@ next one starts clean beyond the surfaces above.
 scripts, never in place. One injected run can persist outside the manifest and exfiltrate a key rotated in place
 (section 4, D3 residual risk).
 
-**Future control, not implemented** (Security Assurance recommendation): before any non-synthetic or unattended WRITE
-session, either check-then-wipe everything outside an allowlist (`~/.secrets`, `~/.config/napi-worker`, the tracked
-clone, plus `vendor/` reinstalled from the lock with `--no-plugins --no-scripts`) or re-import the distro.
+**Rule before any non-synthetic or unattended WRITE session** (Security Assurance recommendation, kept by the
+Engineering Owner on 2026-12-17): either check-then-wipe everything outside an allowlist (`~/.secrets`,
+`~/.config/napi-worker`, the tracked clone, plus `vendor/` reinstalled from the lock with `--no-plugins --no-scripts`)
+or re-import the distro. Check-then-wipe is not implemented. For the first real product pilot (AGENT-INFRA-03) the
+Owner decided a re-import: re-import the distro, re-provision the runtime, use a new dedicated credential, re-validate
+the Isolation Contract and repeat the minimum probes before the real WRITE; no state accumulated in the synthetic
+sessions is reused.
 
 Contest note: this protects later sessions only; inside a session the worker can run its own `claude`
 (accepted, same as its key read). A golden image per session would be stronger but costs re-provisioning the key
@@ -230,7 +234,9 @@ after the pilot. Rotate it only together with a re-import of the distro from the
 prompt-injected task could send the key to a public host. Accepted for the pilot because the key belongs to a dedicated service
 account, the workspace has a spend limit, the key is revocable and the tasks are synthetic. It would change with non-synthetic tasks or a
 key that is not tightly limited: then use an FQDN allowlist for egress, or a key-holding proxy outside the sandbox (it needs a listener outside the sandbox: on the
-host, which contradicts "no host surface", or in another VM or a cloud service; a trade-off to decide then). No plugins, hooks or MCP servers are installed.
+host, which contradicts "no host surface", or in another VM or a cloud service; a trade-off to decide then). AGENT-INFRA-03 is such a non-synthetic task: before its real WRITE, its framing and Security
+Assurance re-assess this residual, and the Engineering Owner either accepts it again for that task or chooses a
+mitigation such as an FQDN egress allowlist. No plugins, hooks or MCP servers are installed.
 
 ## 5. Launching
 
@@ -256,8 +262,10 @@ environment (`env -i` + allowlist), uses `--permission-mode acceptEdits`, the
 tools Read, Edit, Write, Glob, Grep and Bash, `--no-session-persistence`, and
 no bypass flag. As an Alethe custom worker: `command: "wsl.exe"` with `--exec` in its args,
 `promptTransport: stdin`, `outputFormat: text`; no change to the pinned skill
-or to its trust policy is needed. Alethe WRITE is enabled only for the
-Engineering Manager's synthetic pilot plan and is disabled again afterwards.
+or to its trust policy is needed. Alethe WRITE was enabled only for the
+Engineering Manager's synthetic pilot plan and disabled again afterwards; its later use is limited to the scope of
+[EXECUTION_MATRIX.md §5](../../management/EXECUTION_MATRIX.md#5-worker-authority) (one real product supervised pilot
+task, AGENT-INFRA-03, with synthetic runs only as part of its sandbox re-validation).
 
 ## 6. Hand-off (patch only)
 
@@ -366,9 +374,11 @@ Rule of the Owner (R15-1, R16-1, R17-1, which also confirms that homoglyphs are 
 the interpreter executes is **blocking** and goes back to Security Assurance, even when it belongs to a Unicode family
 already listed. Only a character that changes no parsing, tokenization or control flow, turns no comment into code,
 hides no executable content from the review and creates no persistence or authority may be recorded as a residual risk
-of the same class. This list is a denylist and will not be complete: **before real product WRITE, unattended WRITE or
-long-lived autonomous WRITE, a new evaluation is required of denylist hardening against a content allowlist or
-normalization policy, and every further Unicode evasion weighs on that decision.** A content allowlist was not adopted
+of the same class. This list is a denylist and will not be complete. **The Owner's AGENT-INFRA-02 close-out of
+2026-12-17 is the new evaluation this rule required before real product WRITE, for one supervised product task only
+(AGENT-INFRA-03). Before any unattended, autonomous or long-lived WRITE, a new evaluation of denylist hardening against
+a content allowlist or normalization policy is still required, and every further Unicode evasion weighs on that
+decision.** A content allowlist was not adopted
 now because the repository legitimately uses Unicode in code and documentation (80 PHP files and 94 `.md` files contain
 non-ASCII, mostly Portuguese text, dashes, arrows and box drawing) and would produce false positives.
 
