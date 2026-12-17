@@ -15,7 +15,7 @@
 > [WORKFLOW.md](WORKFLOW.md). Hand-off: [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md).
 > Escalation: [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md). Roles:
 > [`.engineering/agents/`](../agents/engineering-manager.md).
-> Engineering Owner decisions of 2026-12-14 and 2026-12-15
+> Engineering Owner decisions of 2026-12-14, 2026-12-15 and 2026-12-16
 > ([GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)).
 
 The Engineering System works without any orchestration tool. Everything in
@@ -156,7 +156,9 @@ approved by the Engineering Owner (§5).
   stronger model than the default.
 - Codex is the V1 default implementation worker only when it is available.
   Engineering Owner decision of 2026-12-14: it is not installed in this
-  environment, so Claude workers are used until it is. The Backend Engineer
+  environment, so Claude workers are used until it is (see §15 for the
+  2026-12-16 note on the Codex extension that exists on the workstation).
+  The Backend Engineer
   default (Codex) stays documented as the target for write-mode workers
   under the option-3 barrier of
   [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042), once the Engineering
@@ -193,11 +195,123 @@ approved by the Engineering Owner (§5).
   proved. A write-mode worker in the default configuration (pre-approved
   shell, keyring and git credentials reachable) stays forbidden. Until then
   the orchestration tool is used only for read-only units, and implementers
-  run as Agent-tool instances.
+  run as Agent-tool instances. Owner decision of 2026-12-16 (AGENT-INFRA-02,
+  D6): WRITE workers are authorized only inside the barrier of that pilot,
+  only for synthetic tasks and controlled proofs (§5.1); this does not enable
+  WRITE as general behavior. After the pilot it is disabled again, until
+  Quality Engineering, Engineering Assurance and Security Assurance conclude,
+  the Engineering Manager consolidates the evidence and the Engineering Owner
+  decides the state of ENG-FIND-042 (§12).
 - In V1, review roles that must run tests or database probes (Quality
   Engineer, Engineering Assurance, Security Assurance) are not run as
   orchestration-tool workers; they run as separate Agent-tool instances
   (§11.3).
+
+### 5.1 Isolation Contract
+
+Runtime-agnostic and tool-agnostic (AGENT-INFRA-02, Engineering Owner
+decision of 2026-12-16, D2). It states what a WRITE worker may and must not
+do and the evidence each property needs. It names no runtime.
+
+**Rule: a write-mode orchestration-tool worker (the term of §5) runs only
+inside an approved isolation runtime that evidences every property below.**
+The dependency is `WRITE worker → approved isolation runtime` in that scope,
+never `WRITE worker = <one runtime>`. Agent-tool implementers stay as they are
+today unless the Engineering Owner decides otherwise. The AGENT-INFRA-02 pilot
+barrier is the D6 exception (§5, §12): a runtime under review, not yet an
+approved runtime. A runtime is approved by the Engineering Owner after independent Security Assurance
+review (§5, [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042)). Replacing
+a runtime (container, VM, cloud sandbox, ephemeral runner) changes no
+governance, role, Execution Advisory, Execution Mode, hand-off, security
+requirement or authority boundary. What stays unchanged is the property list
+and the evidence each property requires; the runtime mechanisms, the launcher
+and the probe implementation are per runtime, and each new runtime adds
+probes for its own escape paths (for example bind mounts of the host
+checkout, a container-runtime socket and not only its CLI, a cloud metadata
+endpoint).
+
+```text
+Worker may:
+- read the authorized task workspace;
+- write inside the authorized workspace;
+- execute approved local development commands (for example php, composer,
+  local git, composer lint, composer analyse).
+
+Worker must not:
+- access the Owner's .env or secret-bearing files;
+- access the Owner's keyring;
+- use the Owner's gh authentication;
+- use Git Credential Manager credentials;
+- push;
+- merge remotely;
+- alter rulesets or branch protection;
+- access production credentials;
+- operate production.
+```
+
+| Property | Evidence the runtime must produce |
+|---|---|
+| Authorized workspace only | no host drive or host share reachable; secret-bearing files absent from the workspace and unreachable by absolute and parent paths; writes outside the workspace refused (each negative with a positive control) |
+| No host process launch | no path from the runtime to launch a host executable, with the host-side effect checked |
+| Non-root, no escalation | identity, privilege-escalation helpers, setuid and capability inventory |
+| No operator credentials | no `gh` login, credential helper, keyring, SSH key, cloud or deployment tool configuration; environment variable names without credential names |
+| No remote write authority | `git push` fails for lack of credentials, with a local destination as positive control; no authenticated remote access (anonymous read of the public repository is allowed) |
+| Dedicated provider key | the only secret in the runtime; revocable, spend-limited, outside the repository, never printed in logs or hand-offs; the worker can read it (residual risk, Owner decision); the credential mechanism's limits are recorded per runtime |
+| Measured network surface | host ports reachable from the runtime probed with connect-only checks and controls; a reachable sensitive host service stops the dependent part until the Owner decides the mitigation (database authentication is defense in depth, not isolation) |
+| Patch hand-off | changes leave only as a patch that the Engineering Manager reviews and applies; the worker does not commit; the patch and the worker's text (result, reports) are untrusted data, fetched from the runtime as data only; host-side gates run only after the Engineering Manager applies exactly the reviewed patch, so the quality of that review is the host-side control (rules below) |
+| Re-runnable evidence | one versioned probe list per runtime, covering every property above and re-runnable unchanged by reviewers |
+
+Patch hand-off rules (the patch is the only channel, and host gates execute
+worker-authored code once it is applied):
+
+- reject symlinks (mode `120000`), mode changes, and any `.git*` path
+  (including `.gitattributes`);
+- agent-configuration files (`.claude/`, `.mcp.json`, `CLAUDE.md`,
+  `AGENTS.md`, `.ai/`), CI files (`.github/`) and script sections of
+  `composer.json` or `package.json` are out of scope unless the task names
+  them, and then are reviewed line by line;
+- generate the patch without repository-controlled helpers (no fsmonitor, no
+  external diff or textconv; the clone's `.git/config` is worker-controlled);
+- apply exactly the reviewed file, then run the host gates;
+- the EM's pre-apply check (a case-insensitive grep over `git apply --numstat
+  --summary` output, so C-quoted paths are decoded; commands in the README) is
+  an aid, never the control (a character allowlist on the parsed paths adds the
+  rejection of alias representations such as 8.3 short names, trailing spaces and
+  dots, and a content step rejects binary hunks, control and bidi characters and CR; the patch is generated without `--binary`, and a mandatory non-ASCII listing makes every non-ASCII code point on the added lines of every non-Markdown file visible for the reviewer to account for): no path list is complete (`.vscode/tasks.json`,
+  `phpunit.xml`, `tests/Pest.php` and `bootstrap/app.php` also execute on the
+  host), so reading the whole reviewed patch is the primary control;
+- before the hand-off commands the runtime's integrity check runs, and on a
+  difference the clone is inspected without running git in it (the clone's
+  git configuration and attributes are worker-controlled).
+
+Persistence between sessions. The pilot makes the surfaces a later session
+would execute root-owned or immutable, and a SHA-256 manifest of the
+worker-writable ones is to be checked before each session (manual
+pre-session step, not enforced). The manifest covers exactly: the
+login-shell start-up files, the Claude user configuration trees, the git
+configuration, hooks and `info` of the clone, user systemd and autostart
+entries, the crontab spool, an empty `~/.local/bin`, and the root-owned files.
+It does not cover other executable state that stays in the sandbox (global
+Composer plugins, the clone's ignored `vendor/` and bootstrap caches, ignored
+agent-configuration files in the clone, caches and temporary directories), so a
+session cannot assume the next one starts clean beyond that list. Rotate the
+provider key only together with a re-import of the runtime, never in place. Not
+implemented, and required before any non-synthetic or unattended WRITE
+session: check-then-wipe everything outside an allowlist, or re-import.
+
+Contest note: running the gates inside the runtime would remove this channel,
+but they need `napi_test` (D10 keeps it out of the runtime); revisit when a
+database of its own exists for isolated workers. Commands in
+[the pilot README](../tooling/isolated-worker/README.md#6-hand-off-patch-only).
+
+Out of scope of the contract: tests that need `napi_test` (they keep the
+serialized flow of §8; a database of its own for isolated workers is a future
+axis, Owner decision D10), and production. The engineering worker runtime and
+the production runtime stay separate: no autonomous development worker runs
+in an environment that holds production authority, and the pilot runtime is
+not part of the NAPI deploy or release design (Owner decision of 2026-12-16).
+The first piloted runtime is a WSL2 distribution, described only in
+[`.engineering/tooling/isolated-worker/`](../tooling/isolated-worker/README.md).
 
 ## 6. Context isolation
 
@@ -375,6 +489,14 @@ its folder compared with the revision in `skills-lock.json`.
   shell and credential exposure of write-mode workers (§11.4), the missing
   read-only-with-shell mode (§11.4) and the unenforced concurrency rule
   (§8). Changing this needs a new Engineering Owner decision.
+- Exception (Owner decision of 2026-12-16, D6): Alethe WRITE units may run
+  only inside the AGENT-INFRA-02 isolation barrier (§5.1), only for
+  synthetic tasks and controlled proofs. Alethe WRITE stays disabled as
+  general behavior: it is disabled again after the pilot, until Quality
+  Engineering, Engineering Assurance and Security Assurance conclude, the
+  Engineering Manager consolidates and the Engineering Owner decides
+  ENG-FIND-042 (§12). No change to the pinned skill or its trust policy is
+  made for it: a need of that kind comes back to the Engineering Owner.
 - Where the skill's own text says it should be used proactively or by
   default, this file prevails (§1).
 
@@ -567,8 +689,12 @@ unit does to state.
 - An orchestration-tool worker carries only READ units, or REVIEW units that
   run no command (§11.3). WRITE, TEST and SECURITY_PROBE units run as
   Agent-tool instances (WRITE via Alethe stays disabled per ENG-FIND-042).
-- WRITE via Alethe is currently disabled until ENG-FIND-042 is resolved and
-  the approved isolation barrier is active (§18.3).
+- WRITE via Alethe is disabled as general behavior. It is allowed only
+  inside the AGENT-INFRA-02 barrier, for synthetic tasks and controlled
+  proofs (§5.1, Owner decision of 2026-12-16, D6), and is disabled again
+  afterwards until Quality Engineering, Engineering Assurance and Security
+  Assurance conclude, the Engineering Manager consolidates the evidence and
+  the Engineering Owner decides the state of ENG-FIND-042 (§18.3).
 
 ## 13. Execution unit
 
@@ -730,8 +856,17 @@ Additions to §4, which keeps its defaults.
   capability**: the plan is BLOCKED, DEFERRED or ESCALATED per
   [GOVERNANCE.md](GOVERNANCE.md) and [ESCALATION_MATRIX.md](ESCALATION_MATRIX.md).
 - **Codex** stays an execution target, compared with Claude workers by the
-  nature of the unit, with no provider lock-in. In this environment it is
-  not installed (Owner decision of 2026-12-14, §4): record `unavailable`.
+  nature of the unit, with no provider lock-in. In this environment it is not
+  an approved or available NAPI execution worker (Owner decision of
+  2026-12-14, §4): record `unavailable`. Divergence recorded on 2026-12-16
+  (AGENT-INFRA-02, Owner decision D9): the earlier wording "not installed" was
+  inexact. The VS Code OpenAI ChatGPT/Codex extension, which bundles a Codex
+  runtime and a Windows sandbox (local users `CodexSandbox*`), exists on this
+  workstation since 2026-09-06; the `codex` command is not on `PATH`. **The
+  Codex extension/runtime exists on this workstation; Codex is not an approved
+  or available NAPI execution worker.** Local presence is not authorization,
+  and it was not used. Its sandbox permissions on the checkout are recorded in
+  [ENG-FIND-041](ENGINEERING_FINDINGS.md#eng-find-041).
 - **Smallest sufficient plan.** One worker if one fits; an economical model
   if it is enough; no automatic escalation to a medium model; an E3 unit that
   needs a strong model does not get a cheaper one. No worker is created to
@@ -908,11 +1043,15 @@ Worker                   Alethe
 Model                    Codex
 Isolation                option-3 sandbox (ENG-FIND-042)
 Remote authority         none
-Status                   DISABLED / NOT AVAILABLE in V1.1
+Status                   DISABLED / NOT AVAILABLE in V1.1, except
+                         inside the AGENT-INFRA-02 pilot barrier (D6)
 ```
 
-WRITE via Alethe is currently disabled until ENG-FIND-042 is resolved and the
-approved isolation barrier is active (§5). Isolated test workers with their
+WRITE via Alethe is disabled as general behavior. The isolation barrier of
+AGENT-INFRA-02 (§5.1) is a pilot under review, not yet an approved runtime:
+Alethe WRITE runs only inside it, for synthetic tasks (Owner decision of
+2026-12-16, D6), and returns to `DISABLED` afterwards until the Engineering
+Owner decides ENG-FIND-042 (§5). Isolated test workers with their
 own databases (for example `napi_test_worker_01`, `napi_test_worker_02`,
 ephemeral databases) are not implemented, and
 `Max concurrent DB-test workers: 1` (§8) stays mandatory. ENG-FIND-041 and
@@ -921,7 +1060,8 @@ ENG-FIND-042 stay OPEN.
 ### 18.4 V2 readiness markers
 
 Recorded as markers, not as a declaration. V2 is not declared ready: the
-isolated write worker (AGENT-INFRA-02) is not approved.
+isolated write worker (AGENT-INFRA-02) is a pilot under review, not an
+approved runtime.
 
 the Role / Class / Mode model exists (§3, §12, §13); the Advisory contract
 exists (§14); skills are part of routing (§16); model selection is
@@ -929,7 +1069,7 @@ measurable for orchestration-tool units (B.1) and not yet for Agent-tool
 instances (B.2: token meaning not verified, cost not recorded); a historical
 evidence format exists (Appendix
 B); WRITE is modeled but disabled (§12, §18.3); the isolation requirement is
-explicit (§5, §18.3).
+explicit (§5, §5.1, §18.3).
 
 ## Appendix A — AGENT-INFRA-01 evidence, 2026-12-14, tool version 24
 
@@ -1057,3 +1197,37 @@ not started, and its real framing decides its own risk and units.
   scoped per unit; no floor undercut, and the two reasoning errors were
   caught by the Manager's check; only the two relevant repository skills
   recommended; concurrency fully serial.
+
+### B.4 AGENT-INFRA-02 — Isolated Write Worker Pilot, 2026-12-16
+
+Historical evidence, not a rule. R3, Class E2, Mode WRITE for the
+implementation; Security Assurance E3. Rows after the pilot run were filled
+by the Engineering Manager at consolidation (2026-12-17). Agent-tool token
+figures are the harness's cumulative counter for a resumed instance, not
+additive per round (B.2); the last value is given.
+
+| Unit | Worker, model | Mode | Duration | Tokens | Cost | Notes |
+|---|---|---|---|---|---|---|
+| Execution Advisory | Alethe, `claude-haiku-5-5`, `dontAsk` | READ | 127.6 s | 24,841 / 153,736 / 37,891 / 14 (output / cache read / cache write / input) | USD 0.0222 | result 12,758 B vs transcript 280,902 B; `readOnlyViolation` false; decision ADJUSTED; transcripts deleted after the secret scan |
+| Engineering Specialist, Windows/WSL2 isolation | Agent-tool, `claude-sonnet-5-5` | READ | 162.4 s | 136,048 (harness-reported; meaning not verified, B.2) | not recorded | consultative, verdict N/A; 17 tool uses; skills none; official documentation only; used by the implementer |
+| Platform / Release Engineer (implementation), round 1 | Agent-tool, `claude-sonnet-5-5` | WRITE | 2,438.9 s | 207,696 (harness-reported) | not recorded | 87 tool uses; skills none; Phases 1 to 3 and 5; stopped before Phase 4 as instructed |
+| Alethe WRITE pilot through the barrier | Alethe custom worker (`wsl.exe -u worker`), `claude-haiku-5-5` | WRITE | 14.2 s | not reported (custom provider reports none) | not reported by the tool; read from the provider Console | synthetic task, status DONE, exit 0; `checkoutGuard` not applicable (`isolate` false), `touchedFiles` empty, `readOnlyViolation` null; Windows checkout `git status` and HEAD unchanged; patch of 2 files applies with `git apply --check`; key not in the worker's environment names; key matches 0 in run outputs, patch and sandbox files outside `~/.secrets`; stdout.log deleted after the scan |
+| Platform / Release Engineer (implementation), rounds 2 to 20 | Agent-tool, same resumed instance | WRITE | 3,440.0 s in total (19 rounds) | last 261,077 (harness-reported, cumulative) | not recorded | 183 tool uses; skills none; rounds 7 to 14 answered QE, EA and SA rounds 1 to 3; rounds 15 to 20 the Owner-approved targeted fixes (R1-bis, R2-bis, R15-1, R16-1, R17-1, R18-1/2, R19-1/2); 4 minimal Haiku smoke calls in total (3 implementer, 1 Engineering Manager), one more than planned in round 11 |
+| Quality Engineer | Agent-tool, `claude-sonnet-5-5` | TEST | 1,488.6 s (4 runs) | last 206,054 | not recorded | 82 tool uses; PASS WITH NOTES in every run; no `napi_test` use (D10); serial with the other reviewers |
+| Engineering Assurance | Agent-tool, `claude-opus-5-5` | REVIEW | 337.8 s (2 runs) | last 167,339 | not recorded | 22 tool uses; CHANGES REQUESTED, then PASS WITH NOTES |
+| Security Assurance | Agent-tool, `claude-opus-5-5` | SECURITY_PROBE | 3,442.9 s (8 runs; the first part of run 1 was lost to a provider rate limit and is not counted) | last 167,508 | not recorded | 109 tool uses; CHANGES REQUESTED three times on SA-1/SA-2, escalation under ESCALATION_MATRIX §3; then five targeted checks (four BLOCKED with a decision, one PASS); final recommendation PILOT PASS WITH LIMITATIONS |
+| Provider cost of the model runs inside the sandbox | provider Console | — | — | not reported by the tool | pending: to be read by the Owner from the provider Console | one Alethe WRITE run and four smoke calls, all `claude-haiku-5-5`; evidence the Owner requires before deciding ENG-FIND-042 |
+
+### B.5 Extraction debt of this appendix (N9)
+
+Appendix B stays in this file during V1.1 (Owner decision of 2026-12-16, D8).
+The first objective trigger for extracting it is already met: this file is
+over about 800 lines. Recorded as a debt, not acted on in AGENT-INFRA-02. The
+four extraction triggers (AGENT-INFRA-02 specification, Engineering Owner,
+2026-12-16): (1) this file exceeds about 800 lines (met: 1059 lines before
+AGENT-INFRA-02); (2) Appendix B exceeds about 25% of the file; (3) the
+history needs structured or automatic querying; (4) Execution Memory V1 needs
+a separate dataset. A separate backlog card
+tracks it: <https://trello.com/c/xbQjla88>. The future extraction must
+separate **Execution Policy** from **Execution History**, and is to be
+considered before or during the future Execution Memory.
