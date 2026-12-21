@@ -271,7 +271,9 @@ The launcher refuses to start when the file is missing, has more than one line, 
 `^wrkspc_[A-Za-z0-9]{8,64}$`.
 
 Residual (accepted by Owner D3): the worker can read its own key. Revoke it
-after the pilot. Rotate it only together with a re-import of the distro from the provisioning scripts, never in place (section 4.1): one injected run can persist outside the manifest and exfiltrate a key rotated in place. Exfiltration scenario: the worker can read its key, the `Bash` tool is allowed and O1 allowed all public egress, so a
+after the pilot (Owner decision of 2026-12-21: the AGENT-INFRA-03 key may stay active temporarily only for controlled
+consultation or verification related to the close-out, never for another WRITE session, and is revoked once the
+pending provider data are consolidated, when no consultation is needed, or earlier on any new risk). Rotate it only together with a re-import of the distro from the provisioning scripts, never in place (section 4.1): one injected run can persist outside the manifest and exfiltrate a key rotated in place. Exfiltration scenario: the worker can read its key, the `Bash` tool is allowed and O1 allowed all public egress, so a
 prompt-injected task could send the key to a public host. AGENT-INFRA-03 now applies minimum egress (section 3.1): direct
 TCP/HTTPS to arbitrary hosts is closed, but DNS (the two resolvers) and the provider API remain as channels, accepted by the
 Owner for this pilot only and visible only as counters. Accepted for the pilot because the key belongs to a dedicated service
@@ -320,9 +322,10 @@ tools Read, Edit, Write, Glob, Grep and Bash, `--no-session-persistence`, and
 no bypass flag. As an Alethe custom worker: `command: "wsl.exe"` with `--exec` in its args,
 `promptTransport: stdin`, `outputFormat: json` (Alethe extracts `total_cost_usd`, `usage` and `modelUsage` from it); no change to the pinned skill
 or to its trust policy is needed. Alethe WRITE was enabled only for the
-Engineering Manager's synthetic pilot plan and disabled again afterwards; its later use is limited to the scope of
-[EXECUTION_MATRIX.md §5](../../management/EXECUTION_MATRIX.md#5-worker-authority) (one real product supervised pilot
-task, AGENT-INFRA-03, with synthetic runs only as part of its sandbox re-validation).
+Engineering Manager's synthetic pilot plan and disabled again afterwards; its later use was limited to the one real
+product supervised pilot task, AGENT-INFRA-03, closed on 2026-12-21 as PILOT PASS WITH LIMITATIONS. Alethe WRITE stays
+OFF by default; any further use needs a new decision
+([EXECUTION_MATRIX.md §5](../../management/EXECUTION_MATRIX.md#5-worker-authority)).
 
 ## 6. Hand-off (patch only)
 

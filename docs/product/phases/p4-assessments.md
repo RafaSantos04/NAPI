@@ -10,9 +10,9 @@
 |---|---|---|
 | T01 | ADR-0015 com lifecycle, escopo autorizado, checklist e permissões; seis decisões confirmadas pelo usuário em 2026-12-02 | concluída |
 | T02 | tabela `assessments` (FKs compostas, CHECKs, triggers), model, enum e factory | concluída (2026-12-02) |
-| T03 | transições por Actions e `napi_guard_assessment_history()` | implementada (2026-12-13), em revisão |
-| T04 | permissões `assessments.*`, Policy e API | implementada (2026-12-15), em revisão |
-| T05 | testes de lifecycle e isolamento | implementada (2026-12-17), em revisão |
+| T03 | transições por Actions e `napi_guard_assessment_history()` | concluída (merge do PR #11 em 2026-12-14) |
+| T04 | permissões `assessments.*`, Policy e API | concluída (merge do PR #15 em 2026-12-15) |
+| T05 | testes de lifecycle e isolamento | concluída (merge do PR #19 em 2026-12-17; fechamento aprovado pelo Owner em 2026-12-21) |
 | T06 | autorização e escopo: cópia e confirmação por hash | — |
 | T07 | checklist | — |
 | T08 | JUDGE e documentação | — |
@@ -645,3 +645,16 @@ Sem Abstraction Review: nenhuma interface, base class ou helper novo.
   (acima, "O que o T05 não prova"). O trigger é uma barreira só parcial: não
   cobre um `PATCH` só de título depois de um início. O teste de query log
   entra junto do T06/T07 (achado SA-3).
+- SA-9: se o listener de auditoria passar a rodar em fila, o G3
+  continuaria passando enquanto a auditoria deixaria de ser atômica.
+
+### Fechamento (2026-12-21)
+
+O Owner aprovou o fechamento do T05: PR #19 mergeado no `main` (merge commit
+`0d3e7606761b6891cecba643f27af9caff1124ef`, 4 commits), com CI do PR e do
+`main` verdes, `composer test` 1200/1200, lint e analyse verdes, e QE, EA e SA
+em PASS WITH NOTES. Os resíduos acima continuam resíduos, não resolvidos:
+RK4 aberto, U6 UNKNOWN, as sondagens SA T2, T3 e T4 (prioridade sugerida: T2), o SA-9,
+a leitura sem lock e a cobertura parcial do trigger. O T05 não é prova formal
+de toda concorrência relevante; a refutação consolidada fica para o JUDGE do
+T08.
