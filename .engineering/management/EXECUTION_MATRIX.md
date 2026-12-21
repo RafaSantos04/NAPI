@@ -280,7 +280,52 @@ approved by the Engineering Owner (§5).
   (Engineering Assurance re-check, EAR-3); they are not Owner text.
 
   The run and its metrics are in Appendix B.6. A new Owner decision follows
-  the P4-T05 evidence; this authorizes nothing beyond P4-T05.
+  the P4-T05 evidence; this authorizes nothing beyond P4-T05. That decision
+  came on 2026-12-21 (next bullet): AGENT-INFRA-03 is closed, so the session
+  conditions above (including "at most 3 sessions") no longer authorize any
+  session. The key condition is superseded: instead of revoking the key at
+  the end of the task, the Owner keeps it temporarily for controlled
+  consultation or verification, which departs from the SA-7
+  recommendation and is the Owner's own risk acceptance. The preconditions
+  above stay as requirements for any future WRITE session.
+- Owner decisions of 2026-12-21 (AGENT-INFRA-03 close-out,
+  [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)): the first real
+  product supervised WRITE pilot closes as PILOT PASS WITH LIMITATIONS, that
+  is real product, supervised, bounded and reviewed WRITE (one session,
+  `claude-opus-5-5` E3, 279 s, USD 1.32 reported by the tool, 0 rework
+  rounds, patch applied unchanged; Appendix B.6). "With limitations" stays
+  because residual risks remain: the credential and the provider, egress,
+  the transcript, the DNS and provider channels, integrity between sessions,
+  and dependence on the controls of the current runtime. Not authorized:
+  general Alethe product WRITE, unattended, autonomous or long-lived WRITE,
+  persistent sandbox reuse, direct commit by the worker, worker push or
+  merge, and remote integration authority. Alethe WRITE stays OFF by
+  default. Any new real task needs its own decision under the Governance and
+  this matrix. No direct step to more autonomy: the next evolution first
+  answers "What did the first real WRITE teach us?" with the P4-T05
+  evidence; only then is it decided, through the Execution Advisory, whether
+  P4-T06 or another task runs as a traditional Agent-tool implementation or
+  as a second controlled Alethe WRITE. Recorder's note, not the Owner's text:
+  the barrier is still not an approved runtime (§5.1) and its exception
+  covered only AGENT-INFRA-03, so the decision for any further Alethe WRITE
+  is the Owner's. Recorder's reading, not the Owner's text: the
+  synthetic Alethe WRITE runs were authorized only as part of the
+  AGENT-INFRA-03 preparation, so after its close-out none runs without a new
+  decision.
+  - The current dedicated key may remain active only for controlled
+    consultation or verification of provider metadata or behavior related
+    to the close-out. It is not authorized for another WRITE session; a
+    session that needs a new credential gets a new key. It is revoked once
+    the pending provider data are consolidated, when no consultation is
+    needed, or earlier if any new risk appears, and is never kept for
+    convenience.
+  - The distro used in the pilot stays in used state and is not reused for
+    another real WRITE.
+  - Before any new WRITE session the approved rules still apply: an
+    explicit decision; a clean or re-imported sandbox; re-provisioning;
+    re-validation of the Isolation Contract; `check-wslenv`; the filter hash;
+    a mandatory transcript; a secret scan; a credential suited to the session
+    and the task (and the AGENT-INFRA-03 preconditions above).
 - In V1, review roles that must run tests or database probes (Quality
   Engineer, Engineering Assurance, Security Assurance) are not run as
   orchestration-tool workers; they run as separate Agent-tool instances
@@ -297,9 +342,9 @@ inside an approved isolation runtime that evidences every property below.**
 The dependency is `WRITE worker → approved isolation runtime` in that scope,
 never `WRITE worker = <one runtime>`. Agent-tool implementers stay as they are
 today unless the Engineering Owner decides otherwise. The AGENT-INFRA-02 pilot
-barrier is the exception of §5 (Owner decisions of 2026-12-16, D6, and of
-2026-12-17; §12): a runtime under review, not yet an
-approved runtime. A runtime is approved by the Engineering Owner after independent Security Assurance
+barrier was the exception of §5 (Owner decisions of 2026-12-16, D6, and of
+2026-12-17; §12), closed with AGENT-INFRA-03 on 2026-12-21: a runtime under
+review, not yet an approved runtime. A runtime is approved by the Engineering Owner after independent Security Assurance
 review (§5, [ENG-FIND-042](ENGINEERING_FINDINGS.md#eng-find-042)). Replacing
 a runtime (container, VM, cloud sandbox, ephemeral runner) changes no
 governance, role, Execution Advisory, Execution Mode, hand-off, security
@@ -769,11 +814,11 @@ unit does to state.
 - An orchestration-tool worker carries only READ units, or REVIEW units that
   run no command (§11.3). WRITE, TEST and SECURITY_PROBE units run as
   Agent-tool instances (WRITE via Alethe stays disabled per ENG-FIND-042).
-- WRITE via Alethe is disabled as general behavior. Inside the
-  AGENT-INFRA-02 barrier it is allowed only within the scope of §5 (Owner
-  decisions of 2026-12-16, D6, and of 2026-12-17): the single real product
-  supervised pilot task AGENT-INFRA-03, with synthetic runs only as part of
-  its sandbox re-validation and preparation (§18.3).
+- WRITE via Alethe is disabled as general behavior (OFF by default). The
+  exception inside the AGENT-INFRA-02 barrier covered only the single real
+  product supervised pilot task AGENT-INFRA-03 and its preparation (Owner
+  decisions of 2026-12-16, D6, and of 2026-12-17); it closed on 2026-12-21
+  (§5, §18.3).
 
 ## 13. Execution unit
 
@@ -1122,17 +1167,19 @@ Worker                   Alethe
 Model                    Codex
 Isolation                option-3 sandbox (ENG-FIND-042)
 Remote authority         none
-Status                   DISABLED / NOT AVAILABLE in V1.1, except
-                         one supervised product pilot task inside the
-                         AGENT-INFRA-02 barrier (§5)
+Status                   DISABLED / NOT AVAILABLE in V1.1 (OFF by
+                         default); the one supervised product pilot,
+                         AGENT-INFRA-03, closed on 2026-12-21 (§5)
 ```
 
 WRITE via Alethe is disabled as general behavior. The isolation barrier of
 AGENT-INFRA-02 (§5.1) is a pilot under review, not yet an approved runtime:
 the synthetic pilot (Owner decision of 2026-12-16, D6) ended on
-2026-12-17, and Alethe WRITE runs inside it only for the single real product
-supervised pilot task AGENT-INFRA-03, with synthetic runs only as part of its
-sandbox re-validation and preparation (Owner decisions of 2026-12-17, §5). Isolated test workers with their
+2026-12-17, and the single real product supervised pilot task,
+AGENT-INFRA-03, closed on 2026-12-21 as PILOT PASS WITH LIMITATIONS. Alethe
+WRITE stays OFF by default and any new real task needs its own decision
+(Owner decision of 2026-12-21, §5); by the Recorder's reading in §5,
+synthetic runs also need a new decision. Isolated test workers with their
 own databases (for example `napi_test_worker_01`, `napi_test_worker_02`,
 ephemeral databases) are not implemented, and
 `Max concurrent DB-test workers: 1` (§8) stays mandatory. ENG-FIND-041 and
@@ -1320,6 +1367,10 @@ workspaces) is `NOT AVAILABLE / NOT VERIFIED`.
 | Engineering Assurance | Agent-tool, `claude-opus-5-5` E3 | REVIEW | 467 s + re-check | last 189,251 (harness, cumulative) | not recorded | CHANGES REQUESTED (EA-1: the phase doc said G1 proves the decision comes from the locked row; an unlocked read before the lock passes every T05 test), then PASS WITH NOTES after documentation-only fixes; EA-8 (launcher positive controls, CIDRs read from the installed filter) deferred to the Security Assurance round. Re-check of the post-Security-Assurance delta by a fresh instance (437 s, 230,701 harness): CHANGES REQUESTED on Engineering Manager text only (EAR-1: the UNKNOWN on whether the key left the sandbox was missing from the records; EAR-2: a residual bullet still called the trigger the barrier), fixed with EAR-3 (transcript precondition safeguards), EAR-6 (`check-wslenv.sh` not rerun after the launcher change) and EAR-7; EA-8 disposition accepted (EA-8a fixed by SA-5; EA-8b residual, hash the live reload against the reviewed commit at the next tooling change). Spot-check of the fixes: PASS WITH NOTES. Deferred to the next tooling change (EAR-4): one ordered pre-session checklist in the README, including the command that loads the minimum filter; current failure modes are fail-closed |
 | Security Assurance | Agent-tool, `claude-opus-5-5` E3 | SECURITY_PROBE | 801 s + 206 s re-check | last 273,955 (harness, cumulative) | not recorded | CHANGES REQUESTED on tooling and records only; P4-T05 tests acceptable with notes (266/266 Assessments tests, one DB process). SA-1: the stock `nftables.service` flushed the ruleset on distro stop while worker processes may still run. SA-2: nothing checked that the filter was active when a cold-started distro launched the worker. SA-5: the `launcher` verification section could reach the real CLI with credentials present (includes EA-8a). SA-3 and SA-8: documentation overclaims, fixed by the Engineering Manager. SA-4: CIDRs stay hard-coded in the verifier, with a root-side hash of the installed filter as the control (EA-8b). SA-6: no worker transcript and allowed egress not logged; named counters added, transcript made a precondition of any next session (§5). Re-check after the Platform Engineer round: PASS WITH NOTES. Residuals: the launcher check cannot tell the filter's reject from a silent upstream drop (N-2, covered by the root-side hash); its connect path has no versioned refusal probe (N-4); a queued audit listener would not be caught by G3 (SA-9); convert the multi-organization probe T2 first. Session-1 egress: 0 non-chrony rejects inside the session window by kernel time (realtime bursts are journald re-ingest on distro cold start), verified independently |
 | Platform / Release Engineer, rework | Agent-tool, `claude-sonnet-5-5` | WRITE (sandbox tooling) | 170 s | 122,596 (harness) | not recorded | After Security Assurance: SA-1 drop-in keeps the ruleset on stop; SA-2 fail-closed launcher check (unit active and 1.1.1.1:443 must fail, else exit 78); SA-5 launcher verification refuses while the workspace id is installed, plus positive controls; named counters `dns_allowed`, `provider_allowed`. Verified in the used distro: egress-min 17 PASS, launcher 13 PASS (id held away, never read), identity 11 PASS, negative test refused. A first negative-test attempt with the workspace id in place was denied by the harness before it ran |
+
+Close-out: P4-T05 merged as PR #19 (merge commit `0d3e760`, CI green on the
+PR and on `main`); AGENT-INFRA-03 closed as PILOT PASS WITH LIMITATIONS
+(Owner decision of 2026-12-21, §5).
 
 Human decisions: the product task; framing R3, C1 and O1 to O4; the
 workspace clarification; placing the key and the workspace id. Advisory

@@ -1656,6 +1656,24 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   provider-credential metadata stays `NOT AVAILABLE / NOT VERIFIED` until the
   Owner provides it. This finding stays **OPEN**: a new Owner decision
   follows the P4-T05 evidence.
+- **Update 2026-12-21 (AGENT-INFRA-03 close-out):** the Owner closed the
+  pilot as PILOT PASS WITH LIMITATIONS and kept this finding **OPEN**: the
+  pilot significantly increased the isolation evidence, but it does not
+  make the current barrier a generally approved runtime, and the finding
+  does not close only because P4-T05 passed. Real evidence recorded: the
+  first product WRITE completed (P4-T05, merged as PR #19); minimum egress
+  in use; 0 host ports reachable (0 OPEN of 370 probes); a hardened hand-off
+  (four checks and a full read of the patch); the spend ceiling applied by
+  the launcher; independent Quality Engineering, Engineering Assurance and
+  Security Assurance reviews; and the observability limits of the
+  credential (no worker transcript, allowed DNS and provider traffic not
+  logged, and whether the key left the sandbox in session 1 is UNKNOWN). The
+  current key may stay active only for controlled consultation or
+  verification related to the close-out, is not authorized for another WRITE session, and is revoked
+  once the pending provider data are consolidated, when no consultation is
+  needed, or earlier on any new risk. The provider-credential metadata stays
+  `NOT AVAILABLE / NOT VERIFIED`. Alethe WRITE stays OFF by default
+  ([EXECUTION_MATRIX.md §5](EXECUTION_MATRIX.md#5-worker-authority)).
 - **Next step:** the option-3 pilot runs as a separate governed task
   (AGENT-INFRA-02, run on 2026-12-16 and 2026-12-17; see the updates above) or an explicitly governed
   subtask, with: a threat model; the isolation mechanism; the effective
