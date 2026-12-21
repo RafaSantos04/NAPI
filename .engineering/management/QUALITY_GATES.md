@@ -40,6 +40,7 @@ needs depends on its risk level ([RISK_MATRIX.md](RISK_MATRIX.md)).
 | Static analysis (Larastan level 6, `app/`, model casts) | `composer analyse` (= `phpstan analyse`) | `phpstan.neon` | **REQUIRED**; **ENFORCED** for integration into `main` (CI required check) | [GOVERNANCE.md §8](GOVERNANCE.md#8-evidence-and-quality-gates), phase reports; CI job `Quality gates` |
 | Route architecture guardrails | part of the suite: `tests/Feature/Security/RouteCoverageTest.php` | — | REQUIRED (via suite) | see AUTHORIZATION.md §8 |
 | Credential-literal ban in tests | part of the suite: `tests/Unit/TestCredentialsTest.php` | — | REQUIRED (via suite) | file |
+| Execution history schema and hygiene | part of the suite: `tests/Unit/ExecutionHistoryTest.php` | `.engineering/memory/execution-history.schema.json` | REQUIRED (via suite) | file |
 | Role × permission completeness | part of the suite: `OrganizationRoleTest` | — | REQUIRED (via suite) | file |
 | Engineering Gate table / Abstraction Review | delivery report section | [GOVERNANCE.md §5](GOVERNANCE.md#5-engineering-gate-and-abstraction) | REQUIRED (process) when a component is created | phase reports in `docs/` |
 | Engineering Assurance (legacy name: JUDGE): independent adversarial review | verdict in the delivery report | [GOVERNANCE.md §7.1](GOVERNANCE.md#71-engineering-assurance) | REQUIRED (process) from R2 ([RISK_MATRIX.md](RISK_MATRIX.md)); role [engineering-assurance.md](../agents/engineering-assurance.md); never satisfied by self-review | JUDGE sections in P2, P2.5, P3 reports; ENG-FIND-014 resolved |

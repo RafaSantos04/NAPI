@@ -53,6 +53,12 @@ Non-goals, even when they look useful:
 - Raise the risk level with a reason.
 - Request Quality Engineering re-runs after a security fix
   ([WORKFLOW.md §5](../management/WORKFLOW.md#5-failure-loops)).
+- Review Engineering Memory patterns that touch security, tenancy,
+  authentication, secrets, sandbox, authorization, the threat model or WRITE
+  execution, and the secret hygiene of the execution history
+  ([LEARNING_POLICY.md](../memory/LEARNING_POLICY.md)). A pattern may not do
+  anything listed in
+  [LEARNING_POLICY.md §4](../memory/LEARNING_POLICY.md#4-what-patterns-may-not-do).
 - Record security findings in the right register: `docs/findings/README.md`
   for product security problems, [ENGINEERING_FINDINGS.md](../management/ENGINEERING_FINDINGS.md)
   for engineering-system problems

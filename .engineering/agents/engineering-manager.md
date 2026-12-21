@@ -59,6 +59,10 @@ May decide autonomously:
 - returning an incomplete handoff ([HANDOFF_PROTOCOL.md §3](../management/HANDOFF_PROTOCOL.md#3-rules));
 - recording a finding in [ENGINEERING_FINDINGS.md](../management/ENGINEERING_FINDINGS.md);
 - INFORM items of [ESCALATION_MATRIX.md](../management/ESCALATION_MATRIX.md);
+- recording the facts of each completed unit in the execution history at
+  hand-off or close-out, and proposing Engineering Memory patterns; neither
+  is authority, and a pattern is never promoted or enforced by this role alone
+  ([LEARNING_POLICY.md](../memory/LEARNING_POLICY.md));
 - the Execution Class (E0–E3) and the route of each unit of work, the
   bounded briefs, and the order of workers that share `napi_test`, following
   [EXECUTION_MATRIX.md](../management/EXECUTION_MATRIX.md); the route is
@@ -89,6 +93,8 @@ DECISION REQUIRED verdict, and the final review from R2 up.
 
 ## 4. Forbidden Decisions
 
+- Using an Engineering Memory pattern for anything listed in
+  [LEARNING_POLICY.md §4](../memory/LEARNING_POLICY.md#4-what-patterns-may-not-do).
 - Approving a change, accepting a risk or waiving a required gate.
 - Moving a task to `APPROVED` without every verdict and approval the Risk
   Matrix requires.

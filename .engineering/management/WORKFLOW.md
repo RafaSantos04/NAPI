@@ -9,7 +9,8 @@
 > authorization of 2026-12-07 (§4; GOV-01). Amended 2026-12-14: routes,
 > briefs and test concurrency (§7; AGENT-INFRA-01). Amended 2026-12-15:
 > optional Execution Advisory and Engineering Specialist (§7;
-> AGENT-INFRA-01B).
+> AGENT-INFRA-01B). Amended 2026-12-21: the execution history append at
+> hand-off (§3; AGENT-INFRA-04).
 > It names **functions**; §7 maps them to the roles of
 > [`.engineering/agents/`](../agents/engineering-manager.md). Handoff format:
 > [HANDOFF_PROTOCOL.md](HANDOFF_PROTOCOL.md). Authority: Level 7
@@ -99,6 +100,11 @@ on at least:
 
 A stage that receives an incomplete package returns it; it does not fill
 the gaps by assumption.
+
+At the hand-off or close-out of an execution unit, the Engineering Manager
+appends one line to the execution history
+([`.engineering/memory/README.md`](../memory/README.md#6-append-only-procedure)).
+The record is evidence, not authority.
 
 ## 4. Integration
 
