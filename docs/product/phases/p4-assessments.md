@@ -13,7 +13,7 @@
 | T03 | transições por Actions e `napi_guard_assessment_history()` | concluída (merge do PR #11 em 2026-12-14) |
 | T04 | permissões `assessments.*`, Policy e API | concluída (merge do PR #15 em 2026-12-15) |
 | T05 | testes de lifecycle e isolamento | concluída (merge do PR #19 em 2026-12-17; fechamento aprovado pelo Owner em 2026-12-21) |
-| T06 | autorização e escopo: cópia e confirmação por hash | implementada em 2026-12-21; revisões QE, EA e SA com PASS WITH NOTES depois da correção (2026-12-22); algoritmo v2 com a janela, decidido pelo Owner em 2026-12-22, revisado por QE, EA e SA com PASS WITH NOTES no mesmo dia; aguardando aprovação do Owner |
+| T06 | autorização e escopo: cópia e confirmação por hash | concluída (merge do PR #22 em 2026-12-22, com os commits do algoritmo v1 e do v2; fechamento registrado em 2026-12-22) |
 | T07 | checklist | — |
 | T08 | JUDGE e documentação | — |
 
@@ -890,3 +890,19 @@ Sem Abstraction Review: nenhuma interface, base class ou helper compartilhado.
   só milissegundos (`.000Z`), e o `isoformat()` do Python omite `.ffffff`
   quando é zero e escreve `+00:00`: em ambos o hash diverge de todo
   `start`. Tratar um verificador fora do PHP é um v3 e decisão do Owner.
+
+### Fechamento (2026-12-22)
+
+O Owner aprovou o T06 para PR em 2026-12-22 e fez o merge do PR #22 no mesmo
+dia (merge commit `7d5fee60b4371446365e604c98e1348665e54ab1`). Os dois
+commits ficaram separados por decisão do Owner, para preservar a evolução no
+histórico: `7d29f17` (algoritmo v1) e `3075ebf` (algoritmo v2, com a janela,
+substituindo o v1 antes do merge). O campo continua `authorized_scope_sha256`.
+O CI do PR e o do `main` passaram, e o `composer test` deu 1281/1281, com lint
+e analyse verdes. QE, EA e SA terminaram em PASS WITH NOTES nas duas versões.
+
+Os resíduos acima continuam resíduos, não resolvidos: RK4 aberto até o JUDGE
+do T08, as notas para o P4-T07 e a questão do ADR-0015 apontar para o v2 na
+aceitação. As unidades do T06 estão no histórico de execução (EXEC-030,
+EXEC-033, EXEC-034 e EXEC-039 a EXEC-047) e no relatório
+[`.engineering/reports/2026-12-22-p4-t06-authorization-scope.md`](../../../.engineering/reports/2026-12-22-p4-t06-authorization-scope.md).
