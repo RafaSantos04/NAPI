@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
  * A transition the lifecycle does not allow, or a start whose preconditions
  * do not hold (ADR-0015, items 5, 7 and 12). Archived ancestors are reported
  * by their own lifecycle exceptions. The message never carries the scope or
- * the cancellation reason.
+ * the cancellation reason, nor a confirmation hash.
  */
 class AssessmentLifecycleException extends DomainException
 {
@@ -43,6 +43,17 @@ class AssessmentLifecycleException extends DomainException
     public static function responsibleInactive(Assessment $assessment): self
     {
         return new self($assessment, 'The environment responsible has no active membership.');
+    }
+
+    /**
+     * The confirmation the start received is not the one of the environment
+     * row it locked (ADR-0015, item 11). The assessment is kept without its
+     * relations, so the exception holds neither the environment's scope nor
+     * either hash.
+     */
+    public static function scopeConfirmationMismatch(Assessment $assessment): self
+    {
+        return new self($assessment->withoutRelations(), 'The authorization changed since it was confirmed: confirm the environment\'s current scope, reference and responsible.');
     }
 
     public function render(): Response

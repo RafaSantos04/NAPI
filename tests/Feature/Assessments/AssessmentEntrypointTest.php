@@ -4,8 +4,9 @@ use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
 
 // GOVERNANCE §6.5 and the Engineering Owner decision of 2026-12-06: start and
-// complete stay internal until P4-T06 (scope hash) and P4-T07 (checklist) are
-// integrated, so nothing in the application may name them yet: no route or
+// complete stay internal until P4-T07, which adds the route, the permission
+// and the checklist. P4-T06 delivered the confirmation hash, still internal.
+// Nothing in the application may name them yet: no route or
 // route closure, controller, command, job, listener, Policy, seeder, factory,
 // configuration, view or migration. Lifting this guard changes a test
 // expectation and needs the Owner's approval (§6.4). Cancel has no such

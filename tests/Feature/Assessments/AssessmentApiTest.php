@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Assessments\Actions\CreateAssessment;
+use App\Domain\Assessments\Actions\StartAssessment;
 use App\Domain\Assessments\Actions\UpdateAssessment;
 use App\Domain\Assessments\Enums\AssessmentStatus;
 use App\Domain\Assessments\Exceptions\AssessmentLifecycleException;
@@ -364,12 +365,15 @@ describe('Showing assessments', function () {
             ->assertJsonPath('data.authorized_scope', 'edited later')
             ->assertJsonPath('data.authorization_reference', 'SOW-2')
             ->assertJsonPath('data.responsible_membership_id', $environment->responsible_membership_id)
-            ->assertJsonMissingPath('data.scope_hash');
+            // P4-T06: the confirmation hash of exactly what is shown
+            // (algorithm v1 written out).
+            ->assertJsonPath('data.authorized_scope_sha256', hash('sha256', '["edited later","SOW-2","'.$environment->responsible_membership_id.'"]'));
         asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$started->id}"))->assertOk()
             ->assertJsonPath('data.status', 'in_progress')
             ->assertJsonPath('data.authorized_scope', 'copied at the start')
             ->assertJsonPath('data.authorization_reference', 'SOW-1')
-            ->assertJsonPath('data.responsible_membership_id', $started->responsible_membership_id);
+            ->assertJsonPath('data.responsible_membership_id', $started->responsible_membership_id)
+            ->assertJsonPath('data.authorized_scope_sha256', hash('sha256', '["copied at the start","SOW-1","'.$started->responsible_membership_id.'"]'));
     });
 
     it('shows the cancellation reason', function () {
@@ -396,11 +400,13 @@ describe('Showing assessments', function () {
             ->and($cancelled->fresh()->started_at)->toBeNull();
 
         asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$cancelled->id}"))->assertOk()
-            ->assertJsonStructure(['data' => ['authorized_scope', 'authorization_reference', 'responsible_membership_id']])
+            ->assertJsonStructure(['data' => ['authorized_scope', 'authorization_reference', 'responsible_membership_id', 'authorized_scope_sha256']])
             ->assertJsonPath('data.status', 'cancelled')
             ->assertJsonPath('data.authorized_scope', null)
             ->assertJsonPath('data.authorization_reference', null)
-            ->assertJsonPath('data.responsible_membership_id', null);
+            ->assertJsonPath('data.responsible_membership_id', null)
+            // No copy, so nothing was confirmed: not the hash of three nulls.
+            ->assertJsonPath('data.authorized_scope_sha256', null);
     });
 
     it('shows a draft whose environment is archived', function () {
@@ -1045,4 +1051,142 @@ describe('Assessment writes whose audit entry cannot be stored', function () {
         expect($assessment->fresh()->title)->toBe($title)
             ->and($assessment->fresh()->status)->toBe(AssessmentStatus::Draft);
     });
+});
+
+/**
+ * A draft that can start at 2026-12-21 12:00 UTC, on an environment of the
+ * owner's organization whose authorization is known.
+ *
+ * @return array{0: Assessment, 1: Environment, 2: Organization}
+ */
+function scopeConfirmationDraft(User $owner): array
+{
+    $organization = organizationFor($owner);
+    [$environment, $version] = assessableTreeOf($owner, $organization);
+    $environment->forceFill(['authorized_scope' => 'api.staging.example.test, read-only accounts', 'authorization_reference' => 'SOW-7'])->save();
+    $draft = draftOf($environment, $version, $owner->organizationMemberships()->sole(), [
+        'authorized_from' => '2026-12-21 10:00:00',
+        'authorized_until' => '2026-12-21 18:00:00',
+    ]);
+
+    return [$draft, $environment, $organization];
+}
+
+function startAssessmentFor(Organization $organization, Assessment $assessment, User $actor, string $confirmation): void
+{
+    StartAssessment::execute($organization, $assessment, $actor, $confirmation, new AuditContext($actor->id));
+}
+
+// P4-T06 (ADR-0015, items 10 and 11; Engineering Owner decisions D1 to D3 of
+// 2026-12-21): the hash the show returns is the one the internal start
+// accepts, and a started assessment keeps it whatever happens to its
+// environment. The start has no route until P4-T07.
+describe('Assessment scope confirmation through the show', function () {
+    beforeEach(fn () => $this->travelTo('2026-12-21 12:00:00'));
+
+    it('shows the confirmation hash of the copy once started, not of the environment', function (string $state) {
+        $owner = User::factory()->create();
+        $organization = organizationFor($owner);
+        [$environment, $version] = assessableTreeOf($owner, $organization);
+        $factory = match ($state) {
+            'in progress' => Assessment::factory()->inProgress(),
+            'completed' => Assessment::factory()->completed(),
+            'cancelled after the start' => Assessment::factory()->inProgress()->cancelled(),
+        };
+        $assessment = $factory->create([
+            'environment_id' => $environment->id,
+            'api_specification_id' => $version->api_specification_id,
+            'api_specification_version_id' => $version->id,
+            'authorized_scope' => 'copied at the start',
+            'authorization_reference' => null,
+        ]);
+        $environment->forceFill(['authorized_scope' => 'edited later', 'authorization_reference' => 'SOW-2'])->save();
+
+        expect($assessment->responsible_membership_id)->not->toBe($environment->responsible_membership_id);
+        asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$assessment->id}"))->assertOk()
+            ->assertJsonPath('data.authorized_scope_sha256', hash('sha256', '["copied at the start",null,"'.$assessment->responsible_membership_id.'"]'));
+    })->with(['in progress', 'completed', 'cancelled after the start']);
+
+    it('starts with the confirmation the show returned and records it', function () {
+        $owner = User::factory()->create();
+        [$draft, $environment, $organization] = scopeConfirmationDraft($owner);
+
+        $confirmation = asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$draft->id}"))->assertOk()->json('data.authorized_scope_sha256');
+        startAssessmentFor($organization, $draft, $owner, $confirmation);
+
+        expect($confirmation)->toBe(hash('sha256', '["api.staging.example.test, read-only accounts","SOW-7","'.$environment->responsible_membership_id.'"]'))
+            ->and(AuditLog::where('action', 'assessment_started')->sole()->meta['authorized_scope_sha256'])->toBe($confirmation);
+        asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$draft->id}"))->assertOk()
+            ->assertJsonPath('data.status', 'in_progress')
+            ->assertJsonPath('data.authorized_scope_sha256', $confirmation);
+    });
+
+    it('lists the confirmation hash on every row: the environment\'s for a draft, the copy once started', function () {
+        $owner = User::factory()->create();
+        [$draft, $environment, $organization] = scopeConfirmationDraft($owner);
+        $version = ApiSpecificationVersion::findOrFail($draft->api_specification_version_id);
+        $creator = $owner->organizationMemberships()->sole();
+        $started = draftOf($environment, $version, $creator, ['authorized_from' => '2026-12-21 10:00:00', 'authorized_until' => '2026-12-21 18:00:00']);
+        $startedConfirmation = asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$started->id}"))->json('data.authorized_scope_sha256');
+        startAssessmentFor($organization, $started, $owner, $startedConfirmation);
+        $environment->forceFill(['authorized_scope' => 'edited later', 'authorization_reference' => 'SOW-2'])->save();
+
+        $rows = collect(asToken($owner, 'GET', assessmentsApiUrl($organization))->assertOk()->json('data'))->keyBy('id');
+
+        expect($rows[$draft->id]['authorized_scope_sha256'])->toBe(hash('sha256', '["edited later","SOW-2","'.$environment->responsible_membership_id.'"]'))
+            ->and($rows[$started->id]['authorized_scope_sha256'])->toBe($startedConfirmation)
+            ->and($startedConfirmation)->toBe(hash('sha256', '["api.staging.example.test, read-only accounts","SOW-7","'.$environment->responsible_membership_id.'"]'));
+    });
+
+    it('keeps the confirmation of a started assessment when its environment changes', function () {
+        $owner = User::factory()->create();
+        [$draft, $environment, $organization] = scopeConfirmationDraft($owner);
+        $confirmation = asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$draft->id}"))->json('data.authorized_scope_sha256');
+        startAssessmentFor($organization, $draft, $owner, $confirmation);
+        $replacement = OrganizationMembership::factory()->for($organization)->create();
+
+        // Every field of the confirmation changes, so a show that read any
+        // one of them from the environment would change too.
+        $environment->forceFill(['authorized_scope' => 'production.example.test', 'authorization_reference' => 'SOW-9', 'responsible_membership_id' => $replacement->id])->save();
+
+        $edited = $environment->fresh();
+        expect([$edited->authorized_scope, $edited->authorization_reference, $edited->responsible_membership_id])
+            ->toBe(['production.example.test', 'SOW-9', $replacement->id]);
+        asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$draft->id}"))->assertOk()
+            ->assertJsonPath('data.authorized_scope', 'api.staging.example.test, read-only accounts')
+            ->assertJsonPath('data.authorized_scope_sha256', $confirmation);
+        expect(AuditLog::where('action', 'assessment_started')->sole()->meta['authorized_scope_sha256'])->toBe($confirmation);
+        // The environment's own confirmation did change: a new draft shows it.
+        $other = draftOf($environment, ApiSpecificationVersion::findOrFail($draft->api_specification_version_id), $owner->organizationMemberships()->sole());
+        $otherConfirmation = asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$other->id}"))->assertOk()->json('data.authorized_scope_sha256');
+        expect($otherConfirmation)->toBe(hash('sha256', '["production.example.test","SOW-9","'.$replacement->id.'"]'))
+            ->and($otherConfirmation)->not->toBe($confirmation);
+    });
+
+    it('refuses a confirmation the environment changed since the show, and accepts the new one', function (string $field) {
+        $owner = User::factory()->create();
+        [$draft, $environment, $organization] = scopeConfirmationDraft($owner);
+        $old = asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$draft->id}"))->json('data.authorized_scope_sha256');
+        $value = match ($field) {
+            'authorized_scope' => 'api.staging.example.test, write accounts too',
+            'authorization_reference' => 'SOW-8',
+            'responsible_membership_id' => OrganizationMembership::factory()->for($organization)->create()->id,
+        };
+
+        asToken($owner, 'PATCH', Str::beforeLast(environmentAssessmentsUrl($environment), '/assessments'), [$field => $value])->assertOk();
+
+        $new = asToken($owner, 'GET', assessmentsApiUrl($organization, "/{$draft->id}"))->json('data.authorized_scope_sha256');
+        $before = (array) DB::table('assessments')->where('id', $draft->id)->first();
+        expect($environment->fresh()->{$field})->toBe($value)
+            ->and($new)->not->toBe($old);
+        expect(fn () => startAssessmentFor($organization, $draft, $owner, $old))
+            ->toThrow(AssessmentLifecycleException::class, 'The authorization changed since it was confirmed');
+        expect((array) DB::table('assessments')->where('id', $draft->id)->first())->toBe($before)
+            ->and(AuditLog::where('action', 'assessment_started')->count())->toBe(0);
+
+        startAssessmentFor($organization, $draft, $owner, $new);
+
+        expect($draft->fresh()->status)->toBe(AssessmentStatus::InProgress)
+            ->and($draft->fresh()->{$field})->toBe($value);
+    })->with(['authorized_scope', 'authorization_reference', 'responsible_membership_id']);
 });
