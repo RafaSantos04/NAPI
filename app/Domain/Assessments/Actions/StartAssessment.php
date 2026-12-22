@@ -20,8 +20,9 @@ use Illuminate\Validation\ValidationException;
  * draft → in_progress (ADR-0015, items 5, 8, 9, 10, 11 and 12). Copies the
  * environment's current scope, reference and responsible under its lock,
  * only when the caller confirms them with the SHA-256 the show returned
- * (ScopeConfirmationHash, algorithm v1; Engineering Owner decisions D1 to D3
- * of 2026-12-21).
+ * (ScopeConfirmationHash, algorithm v2: scope, reference, responsible and the
+ * execution window; Engineering Owner decisions D1 to D3 of 2026-12-21 and of
+ * 2026-12-22).
  *
  * The refusals, in the order they are checked; each one writes nothing and
  * dispatches no event:
@@ -35,13 +36,15 @@ use Illuminate\Validation\ValidationException;
  * 5. environment responsible without an active membership: 409;
  * 6. environment scope empty after trim(): 422;
  * 7. actor without a membership in the organization: not found;
- * 8. confirmation that is not the hash of the locked environment row,
+ * 8. confirmation that is not the hash of the locked environment row and of
+ *    the locked assessment's window,
  *    compared byte for byte with hash_equals() (an uppercase or padded hash
  *    is a mismatch): 409, without the hash or the scope in the message.
  *
  * The confirmation is compared last, against the environment row read under
- * FOR SHARE, not the model the caller holds: an edit that committed before
- * the lock is a mismatch. An edit takes that row FOR UPDATE, so by
+ * FOR SHARE and the window read from the assessment row locked FOR UPDATE
+ * ($locked), not the model the caller holds: an edit that committed before
+ * the lock is a mismatch. An edit takes those rows FOR UPDATE, so by
  * PostgreSQL's lock rules it cannot commit between the comparison and the
  * copy; the tests show the statement order, not a concurrent run (RK4). Its
  * shape (64 lowercase hex digits) belongs to the request of the public
@@ -106,6 +109,8 @@ class StartAssessment
                 $environment->authorized_scope,
                 $environment->authorization_reference,
                 $environment->responsible_membership_id,
+                $locked->authorized_from,
+                $locked->authorized_until,
             );
 
             if (! hash_equals($current, $confirmedScopeSha256)) {

@@ -47,13 +47,14 @@ class AssessmentLifecycleException extends DomainException
 
     /**
      * The confirmation the start received is not the one of the environment
-     * row it locked (ADR-0015, item 11). The assessment is kept without its
-     * relations, so the exception holds neither the environment's scope nor
-     * either hash.
+     * row and the window of the assessment row it locked (ADR-0015, item 11).
+     * The message names the confirmed items, never a value or a hash. The
+     * assessment is kept without its relations, so the exception holds
+     * neither the environment's scope nor either hash.
      */
     public static function scopeConfirmationMismatch(Assessment $assessment): self
     {
-        return new self($assessment->withoutRelations(), 'The authorization changed since it was confirmed: confirm the environment\'s current scope, reference and responsible.');
+        return new self($assessment->withoutRelations(), 'The authorization changed since it was confirmed: read the assessment again and confirm its current scope, reference, responsible and window.');
     }
 
     public function render(): Response

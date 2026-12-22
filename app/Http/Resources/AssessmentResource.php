@@ -19,10 +19,11 @@ class AssessmentResource extends JsonResource
      * they are the assessment's own copy (ADR-0015, item 10).
      *
      * authorized_scope_sha256 is the confirmation hash of exactly those three
-     * values (item 11; ScopeConfirmationHash, v1): in draft the one the start
-     * must receive, afterwards the one of the frozen copy. A draft cancelled
-     * before the start has no copy, so it has no hash (null), never the hash
-     * of three nulls.
+     * values and the assessment's own window (item 11; ScopeConfirmationHash,
+     * v2): in draft the one the start must receive, afterwards the one of the
+     * frozen copy. The window always comes from the assessment itself. A
+     * draft cancelled before the start has no copy, so it has no hash (null),
+     * never the hash of nulls.
      *
      * @return array<string, mixed>
      */
@@ -49,6 +50,8 @@ class AssessmentResource extends JsonResource
                 $source->authorized_scope,
                 $source->authorization_reference,
                 $source->responsible_membership_id,
+                $this->authorized_from,
+                $this->authorized_until,
             ),
             'started_by_membership_id' => $this->started_by_membership_id,
             'started_at' => $this->started_at,

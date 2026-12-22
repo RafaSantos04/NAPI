@@ -157,12 +157,13 @@ Source: relation methods in `app/Models/*` and foreign keys in
   `assessments_history_guard` (`napi_guard_assessment_history()`). Tests:
   `AssessmentTransitionTest`, `AssessmentHistoryGuardTest`,
   `AssessmentEntrypointTest`, `Unit/.../AssessmentStatusTest`. Since P4-T06:
-  `ScopeConfirmationHash` (confirmation hash algorithm v1, the single source
-  for the `show` field `authorized_scope_sha256`, the start's required
-  confirmation argument, compared last with `hash_equals()` against the
-  locked Environment row, 409 on mismatch with nothing written, and the
-  `assessment_started` meta); no column, recomputed from the frozen copy
-  (Engineering Owner decisions D1 to D4 of 2026-12-21;
+  `ScopeConfirmationHash` (confirmation hash algorithm v2, which also
+  covers the execution window; the single source for the `show` field `authorized_scope_sha256`, the
+  start's required confirmation argument, compared last with `hash_equals()`
+  against the locked Environment row and the locked assessment's window, 409
+  on mismatch with nothing written, and the `assessment_started` meta); no
+  column, recomputed from the frozen copy (Engineering Owner decisions D1 to
+  D4 of 2026-12-21 and the v2 decision of 2026-12-22;
   `docs/product/phases/p4-assessments.md`, T06). Test:
   `Unit/.../ScopeConfirmationHashTest`.
 - **Database-enforced today:** Environment and specification belong to the
@@ -210,7 +211,7 @@ Source: relation methods in `app/Models/*` and foreign keys in
   | Item 7 | One Action per transition, `AssessmentLifecycleException` (409), `status` not in any payload, a `match` on the enum, no state-machine package | PROPOSED, except "only by Actions" (CONFIRMED). Approved for P4-T03 by Engineering Owner on 2026-12-13 (A5); archived ancestors keep their own lifecycle exceptions (409) | T03 |
   | Item 8 | Locks: Project, Application, specification and Environment `FOR SHARE`, the assessment `FOR UPDATE` | PROPOSED. Approved for P4-T03 by Engineering Owner on 2026-12-13 (A6), plus the responsible membership `FOR SHARE` at `start` | T03 |
   | Item 21 | Events `assessment_started`, `_completed`, `_cancelled` and their fields | PROPOSED; audit inside the transaction is ADR-0005 (*Accepted*). Approved for P4-T03 by Engineering Owner on 2026-12-13 (A7); the scope SHA-256 joins `_started` in T06 (delivered in P4-T06, see row Items 10, 11) | T03 |
-  | Items 10, 11 | Scope copied at `start` and confirmed by SHA-256 | CONFIRMED (decision B). Implemented in P4-T06 under Engineering Owner decisions D1 to D4 of 2026-12-21: `start` stays internal; hash algorithm v1 (positional `[scope, reference, responsible]` as stored, recursive key ordering for maps, fixed `json_encode` flags, lowercase hex SHA-256); no column; `null` for a draft cancelled before the start | T06 |
+  | Items 10, 11 | Scope copied at `start` and confirmed by SHA-256 | CONFIRMED (decision B). Implemented in P4-T06 under Engineering Owner decisions D1 to D4 of 2026-12-21 and the v2 decision of 2026-12-22: `start` stays internal; hash algorithm v2 (positional `[scope, reference, responsible, authorized_from, authorized_until]`, the first three as stored and the window as UTC `Y-m-d\TH:i:s.u\Z` or `null`, recursive key ordering for maps, fixed `json_encode` flags, lowercase hex SHA-256); no column; `null` for a draft cancelled before the start | T06 |
   | Items 5, 13–17 | `start` creates the checklist; `complete` needs no pending item | Catalog only, no organization items: CONFIRMED (decision F); the rest PROPOSED | T07 |
   | Item 18 | Who starts, completes and cancels | `assessments.*` and start/complete by owner and manager: CONFIRMED (Status, decision A); the cancel split PROPOSED. Approved for P4-T04 by Engineering Owner on 2026-12-15 (T1, T2): five permissions now (`view`, `create`, `update`, `cancel`, `cancel_own`), no `start` or `complete` case until the task that exposes them; the route requires `cancel_own` (all roles), the Policy allows `cancel` or `cancel_own` on an assessment the caller's membership created; the member holds `view`, `create`, `update` and `cancel_own` | T04 |
   | Item 19 | Role is never tested in a controller, middleware or Policy; a foreign tenant and a missing permission answer 404; an invalid state, 409 | PROPOSED. Approved for P4-T04 by Engineering Owner on 2026-12-15 (T3), with a qualification that resolves the divergence with the literal reading: 404 at the permission and tenant layer, 403 when the contextual Policy denies a resource the caller could reach (`cancel_own` on another member's assessment), 409 for an invalid state, 422 for validation | T04 |

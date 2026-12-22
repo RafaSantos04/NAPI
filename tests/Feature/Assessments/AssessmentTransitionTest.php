@@ -70,15 +70,17 @@ function assessmentActor(Assessment $assessment): User
 }
 
 /**
- * The confirmation of the environment's authorization as stored now, through
+ * The confirmation of the environment's authorization and the assessment's
+ * window as stored now, through
  * the production algorithm: the unit vectors pin that algorithm, so the tests
  * that are not about the confirmation start with a valid one.
  */
 function currentScopeConfirmation(Assessment $assessment): string
 {
     $environment = Environment::findOrFail($assessment->environment_id);
+    $window = Assessment::findOrFail($assessment->id);
 
-    return ScopeConfirmationHash::hash($environment->authorized_scope, $environment->authorization_reference, $environment->responsible_membership_id);
+    return ScopeConfirmationHash::hash($environment->authorized_scope, $environment->authorization_reference, $environment->responsible_membership_id, $window->authorized_from, $window->authorized_until);
 }
 
 function transitionAssessment(string $transition, Assessment $assessment, User $actor, ?Organization $organization = null): void
@@ -203,8 +205,8 @@ describe('Assessment transitions', function () {
                 'api_specification_version_id' => $assessment->api_specification_version_id,
                 'authorized_from' => '2026-12-13T10:00:00+00:00',
                 'authorized_until' => '2026-12-13T14:00:00+00:00',
-                // Algorithm v1 written out: the copy, as JSON, hashed.
-                'authorized_scope_sha256' => hash('sha256', '["api.staging.example.test, read-only accounts","SOW-7","'.$environment->responsible_membership_id.'"]'),
+                // Algorithm v2 written out: the copy and its window, as JSON, hashed.
+                'authorized_scope_sha256' => hash('sha256', '["api.staging.example.test, read-only accounts","SOW-7","'.$environment->responsible_membership_id.'","2026-12-13T10:00:00.000000Z","2026-12-13T14:00:00.000000Z"]'),
             ])
             ->and(json_encode(DB::table('audit_logs')->sole()))->not->toContain('api.staging')->not->toContain('SOW-7');
     });
@@ -713,7 +715,7 @@ describe('Assessment scope confirmation', function () {
             'one digit changed' => substr($current, 0, -1).($current[63] === '0' ? '1' : '0'),
             'uppercase' => strtoupper($current),
             'padded' => " {$current}\n",
-            'of another authorization' => hash('sha256', '["api.staging.example.test, read-only accounts","SOW-8","'.$assessment->environment->responsible_membership_id.'"]'),
+            'of another authorization' => hash('sha256', '["api.staging.example.test, read-only accounts","SOW-8","'.$assessment->environment->responsible_membership_id.'","2026-12-13T10:00:00.000000Z","2026-12-13T14:00:00.000000Z"]'),
         };
         $before = assessmentSnapshot($assessment);
         $actor = assessmentActor($assessment);
@@ -730,7 +732,7 @@ describe('Assessment scope confirmation', function () {
                 $response = $exception->render();
                 expect($response->getStatusCode())->toBe(409)
                     ->and(json_decode((string) $response->getContent(), true))
-                    ->toBe(['message' => 'The authorization changed since it was confirmed: confirm the environment\'s current scope, reference and responsible.']);
+                    ->toBe(['message' => 'The authorization changed since it was confirmed: read the assessment again and confirm its current scope, reference, responsible and window.']);
                 expect($exception->getMessage())->not->toContain('api.staging')->not->toContain('SOW-7')->not->toContain($current);
                 if (trim($confirmation) !== '') {
                     expect($exception->getMessage())->not->toContain(trim($confirmation));
@@ -750,7 +752,7 @@ describe('Assessment scope confirmation', function () {
     it('compares against the environment row it locked, not the one already in memory', function () {
         $assessment = startableAssessment();
         $assessment->load('environment');
-        $confirmed = ScopeConfirmationHash::hash($assessment->environment->authorized_scope, $assessment->environment->authorization_reference, $assessment->environment->responsible_membership_id);
+        $confirmed = ScopeConfirmationHash::hash($assessment->environment->authorized_scope, $assessment->environment->authorization_reference, $assessment->environment->responsible_membership_id, $assessment->authorized_from, $assessment->authorized_until);
         DB::table('environments')->where('id', $assessment->environment_id)->update(['authorization_reference' => 'SOW-11']);
         $before = assessmentSnapshot($assessment);
         $actor = assessmentActor($assessment);
@@ -760,6 +762,36 @@ describe('Assessment scope confirmation', function () {
 
         expect(assessmentSnapshot($assessment))->toBe($before)
             ->and(AuditLog::count())->toBe(0);
+    });
+
+    // EA-1 (Engineering Owner decision of 2026-12-22): the manager confirmed
+    // the hash the show returned; the window was widened afterwards, through
+    // the same action a member uses in draft.
+    it('refuses a confirmation read before the window was edited', function () {
+        $assessment = startableAssessment();
+        $actor = assessmentActor($assessment);
+        $stale = currentScopeConfirmation($assessment);
+        UpdateAssessment::execute($assessment->organization, $assessment, new UpdateAssessmentDto(['authorized_until' => '2026-12-14 14:00:00']), new AuditContext($actor->id));
+        $before = assessmentSnapshot($assessment);
+        $auditEntries = AuditLog::count();
+        $started = [];
+        Event::listen(AssessmentStarted::class, function () use (&$started) {
+            $started[] = true;
+        });
+
+        expect(fn () => startAssessmentWith($assessment, $actor, $stale))
+            ->toThrow(AssessmentLifecycleException::class, 'The authorization changed since it was confirmed');
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and($assessment->fresh()->status)->toBe(AssessmentStatus::Draft)
+            ->and(AuditLog::where('action', 'assessment_started')->count())->toBe(0)
+            ->and(AuditLog::count())->toBe($auditEntries)
+            ->and($started)->toBe([])
+            ->and(currentScopeConfirmation($assessment))->not->toBe($stale);
+
+        // The hash read after the edit is the one that starts it.
+        startAssessmentWith($assessment, $actor, currentScopeConfirmation($assessment));
+        expect($assessment->fresh()->status)->toBe(AssessmentStatus::InProgress);
     });
 
     it('answers not found, not a stale confirmation, outside the organization', function (string $case) {
@@ -822,15 +854,19 @@ describe('Assessment scope confirmation', function () {
             'authorization_reference' => 'SOW-2',
             'responsible_membership_id' => $replacement->id,
         ])->save();
-        $copyHash = ScopeConfirmationHash::hash('copied at the start', 'SOW-1', $assessment->responsible_membership_id);
+        $copyHash = ScopeConfirmationHash::hash('copied at the start', 'SOW-1', $assessment->responsible_membership_id, $assessment->authorized_from, $assessment->authorized_until);
         $environmentHash = currentScopeConfirmation($assessment);
 
         $meta = (new AssessmentStarted($assessment->fresh(), new AuditContext(assessmentActor($assessment)->id)))->auditEntry()['meta'];
+        $windowless = ScopeConfirmationHash::hash('copied at the start', 'SOW-1', $assessment->responsible_membership_id, null, null);
 
         expect($assessment->responsible_membership_id)->not->toBe($replacement->id)
             ->and($copyHash)->not->toBe($environmentHash)
             ->and($meta['authorized_scope_sha256'])->toBe($copyHash)
-            ->and($meta['authorized_scope_sha256'])->not->toBe($environmentHash);
+            ->and($meta['authorized_scope_sha256'])->not->toBe($environmentHash)
+            // The frozen window is part of what the entry records.
+            ->and($assessment->authorized_from)->not->toBeNull()
+            ->and($meta['authorized_scope_sha256'])->not->toBe($windowless);
     });
 });
 

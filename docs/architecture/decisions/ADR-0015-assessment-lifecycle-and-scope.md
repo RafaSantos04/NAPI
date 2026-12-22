@@ -137,8 +137,11 @@ O NAPI não envia tráfego ao alvo no P4. Automação, egress e SSRF são do P10
     assessment.
 11. **O `start` confirma o texto que a pessoa leu.** O payload traz
     `authorized_scope_sha256`, devolvido pelo `show` e calculado sobre o escopo,
-    a referência e o responsável; se algum mudou desde então, a resposta é 409 e nada é gravado. Sem isso, um member que edita o
-    Environment um segundo antes mudaria o que o manager aprovou.
+    a referência, o responsável e a janela de execução (`authorized_from` e
+    `authorized_until`, em UTC); se algum mudou desde então, a resposta é 409 e
+    nada é gravado. Sem isso, um member que edita o Environment ou a janela um
+    segundo antes mudaria o que o manager aprovou. A janela entra por decisão do
+    Engineering Owner de 2026-12-22 (algoritmo v2, GOVERNANCE §13).
 12. **Janela de execução** (`authorized_from`, `authorized_until`) é obrigatória
     para iniciar. O `start` fora dela é 409. Registrar resultados e concluir
     depois de `authorized_until` é permitido: o NAPI não gera tráfego, e o

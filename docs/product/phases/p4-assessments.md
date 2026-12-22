@@ -13,7 +13,7 @@
 | T03 | transições por Actions e `napi_guard_assessment_history()` | concluída (merge do PR #11 em 2026-12-14) |
 | T04 | permissões `assessments.*`, Policy e API | concluída (merge do PR #15 em 2026-12-15) |
 | T05 | testes de lifecycle e isolamento | concluída (merge do PR #19 em 2026-12-17; fechamento aprovado pelo Owner em 2026-12-21) |
-| T06 | autorização e escopo: cópia e confirmação por hash | implementada em 2026-12-21; revisões QE, EA e SA com PASS WITH NOTES depois da correção (2026-12-22); aguardando aprovação do Owner |
+| T06 | autorização e escopo: cópia e confirmação por hash | implementada em 2026-12-21; revisões QE, EA e SA com PASS WITH NOTES depois da correção (2026-12-22); algoritmo v2 com a janela, decidido pelo Owner em 2026-12-22, revisado por QE, EA e SA com PASS WITH NOTES no mesmo dia; aguardando aprovação do Owner |
 | T07 | checklist | — |
 | T08 | JUDGE e documentação | — |
 
@@ -672,8 +672,11 @@ cargo do EM):
   `assessments.start` ficam para o T07. Nada no T06 precisou expor o `start`;
   o `AssessmentEntrypointTest` segue verde e inalterado.
 - **D2:** SHA-256, sem normalização Unicode, sobre uma serialização canônica
-  determinística, o **algoritmo de hash de confirmação v1** (abaixo). Mudar o
-  algoritmo exige decisão explícita do Owner.
+  determinística, o **algoritmo de hash de confirmação** (abaixo). Mudar o
+  algoritmo exige decisão explícita do Owner. Em 2026-12-22 o Owner decidiu
+  que o algoritmo inclui a janela de execução (**v2**, GOVERNANCE §13); o v2
+  substitui o v1, que foi superado antes de o T06 ser integrado: nenhum estado
+  publicado do `main` o usou e nada foi gravado com ele.
 - **D3:** sem coluna nem migration. O hash é recalculado da cópia congelada; o
   valor do início fica no `assessment_started`.
 - **D4:** testes de query log do achado SA-3 entram no T06. São evidência
@@ -685,26 +688,31 @@ exatas do `json_encode`, o codificador canônico público, o nome do campo
 antes do início, comparação byte a byte por `hash_equals()`, o 422 de escopo
 vazio antes do 409 de confirmação, e `JsonException` como 500, nunca 409.
 
-### Algoritmo de hash de confirmação v1
+### Algoritmo de hash de confirmação v2
 
 Implementado só em `App\Domain\Assessments\ScopeConfirmationHash`, usado pelos
 três consumidores: o `show` (`AssessmentResource`), o `start` e o evento
 `assessment_started`.
 
 1. **Entrada:** a lista posicional `[authorized_scope,
-   authorization_reference, responsible_membership_id]`, nessa ordem; cada
-   valor é string ou `null`, **como gravado**: sem `trim()`, sem trocar `''`
-   por `null` (nem o contrário), sem cast, sem normalização Unicode ou de
-   caixa, nada dependente de locale. Nenhum outro campo entra.
+   authorization_reference, responsible_membership_id, authorized_from,
+   authorized_until]`, nessa ordem. Os três primeiros são string ou `null`,
+   **como gravados**: sem `trim()`, sem trocar `''` por `null` (nem o
+   contrário), sem cast, sem normalização Unicode ou de caixa, nada dependente
+   de locale. Os dois últimos são um instante ou `null`: o instante vira o
+   texto em UTC no formato `Y-m-d\TH:i:s.u\Z` (por exemplo
+   `"2026-12-06T10:00:00.000000Z"`), convertido com `utc()` dentro da classe
+   seja qual for o fuso de quem chama, com microssegundos preservados; uma
+   ponta ausente continua `null`. Nenhum outro campo entra (o título não).
 2. **Forma canônica:** recursivamente, um array que é lista
    (`array_is_list`) mantém a ordem; qualquer outro array é um mapa, ordenado
    por chave com `ksort(..., SORT_STRING)` e codificado como objeto JSON. As
    chaves são comparadas byte a byte em UTF-8 (ordem do `strcmp`, que é o que
    `SORT_STRING` faz), não por unidade de código UTF-16. A
-   lista externa é lista, então suas posições nunca são reordenadas. No v1 a
+   lista externa é lista, então suas posições nunca são reordenadas. No v2 a
    entrada não tem mapas; a regra faz parte do contrato para qualquer valor
    aninhado futuro. Valores fora de array, string, inteiro, booleano e `null`
-   (float, objeto) são recusados, porque o v1 não define sua codificação.
+   (float, objeto) são recusados, porque o v2 não define sua codificação.
 3. **Serialização:** `json_encode()` do PHP com exatamente `JSON_THROW_ON_ERROR
    | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES |
    JSON_UNESCAPED_LINE_TERMINATORS`, nenhuma outra flag.
@@ -723,16 +731,45 @@ para que dois valores diferentes nunca tenham o mesmo hash. Esse caso não é
 alcançável hoje: o middleware `RejectInvalidUtf8` responde 400 e o PostgreSQL
 recusa bytes inválidos.
 
-Exemplo: `["api.staging.example.test, read-only accounts",null,"01JABCDEFGHJKMNPQRSTVWXYZ0"]`
-→ `4c386362c24c6bbc10a3fde3d9b9a995a5b5847df8250d4ab910c612173a3f9a`.
+Exemplo: `["api.staging.example.test, read-only accounts",null,"01JABCDEFGHJKMNPQRSTVWXYZ0","2026-12-06T10:00:00.000000Z","2026-12-06T18:00:00.000000Z"]`
+→ `f16b81134890b1f1abc3798cc64351eb61f208b3f45ecde835a75e0b5cf2616a`.
+
+**Algoritmo v2 (decisão do Engineering Owner de 2026-12-22, GOVERNANCE §13).**
+Entradas: escopo, referência, responsável e a janela, nessa ordem. Formato dos
+instantes: UTC, `Y-m-d\TH:i:s.u\Z`, ou `null`. Fontes: o `show` em `draft`
+lê escopo, referência e responsável do Environment e a janela do próprio
+assessment; depois do início, tudo vem da cópia congelada. O `start` lê a
+janela da linha do assessment travada `FOR UPDATE` (a mesma trava do
+`UpdateAssessment`), então uma edição da janela não pode ser gravada (commit) entre a
+comparação e a cópia; o evento usa a cópia congelada. A recusa 4 (janela
+ausente ou fora dela) continua antes da 8 (confirmação), que segue a última.
+No `meta` do `assessment_started`, `authorized_from` e `authorized_until` saem
+como `toIso8601String()` (`+00:00`, sem microssegundos), enquanto o hash codifica
+`Y-m-d\TH:i:s.u\Z`: quem recalcular o hash a partir do `meta` tem de
+recodificar a janela. O formato do `meta` não mudou (seria mudança de contrato
+da auditoria, fora da decisão). O `show` e a listagem não trazem marcador de
+algoritmo (teste da API).
+O nome `authorized_scope_sha256` não muda, e não há marcador de algoritmo na
+resposta nem na auditoria: uma entrada sem marcador é v2; um v3 futuro tem de
+acrescentar o marcador e exige decisão do Owner. O v2 foi decidido antes de o
+T06 ser integrado e não tem valor gravado de v1 (D3).
+
+Origem: as recomendações do Engineering Manager de 2026-12-22, aceitas pelo
+Owner no mesmo dia (GOVERNANCE §13, linha de 2026-12-22). O item 2, na íntegra:
+
+> 2. **EA-1 (P4-T06):** a janela (`authorized_from` e `authorized_until`) não entra na confirmação v1. Hoje um membro pode estender a janela pouco antes do start, e o manager confirma sem ter visto. As opções são:
+>    - (a) aceitar e documentar;
+>    - (b) um algoritmo v2 que inclua a janela, antes ou dentro do T07.
+>
+>    Recomendo (b), porque é o mesmo motivo que o ADR-0015 dá para o hash existir.
 
 ### Contrato
 
 - **`show`:** `authorized_scope_sha256` é o hash de exatamente o que a
-  resposta mostra: em `draft`, dos valores atuais do Environment; em
-  `in_progress`, `completed` e `cancelled` depois do início, da cópia
+  resposta mostra: em `draft`, dos valores atuais do Environment e da janela do
+  assessment; em `in_progress`, `completed` e `cancelled` depois do início, da cópia
   congelada; `null` quando não há cópia (rascunho cancelado antes do início),
-  nunca o hash de três `null`.
+  nunca o hash de `null`s.
 - **`start` (interno):** recebe o hash esperado como argumento obrigatório.
   Recusas, na ordem em que são verificadas; nenhuma grava nada nem dispara
   evento:
@@ -746,7 +783,7 @@ Exemplo: `["api.staging.example.test, read-only accounts",null,"01JABCDEFGHJKMNP
   6. escopo do Environment vazio depois do `trim()` → 422;
   7. ator sem membership na organização → não encontrado;
   8. hash recebido diferente do hash da linha do Environment travada em
-     `FOR SHARE`, comparado byte a byte com `hash_equals()` (maiúsculas ou
+     `FOR SHARE` e da janela da linha do assessment travada `FOR UPDATE`, comparado byte a byte com `hash_equals()` (maiúsculas ou
      espaços são divergência) → 409 `{message}`, sem o hash nem o escopo na
      mensagem; a exceção guarda o assessment sem relações, portanto sem o
      escopo do Environment.
@@ -761,8 +798,9 @@ Exemplo: `["api.staging.example.test, read-only accounts",null,"01JABCDEFGHJKMNP
 
 | Premissa | Evidência no código | Testes |
 |---|---|---|
-| Os campos congelados não mudam depois do início | CHECK `assessments_start_check` (cópia toda ou nada; obrigatória em `in_progress` e `completed`); trigger `napi_guard_assessment_history()` congela escopo, referência e responsável fora de `draft` e recusa qualquer UPDATE de linha final | HG (T03); API "keeps the confirmation of a started assessment when its environment changes" |
-| O algoritmo v1 é estável | uma única classe, usada pelos três consumidores | Unit `ScopeConfirmationHashTest` (strings canônicas e hashes literais calculados fora da classe); TT meta literal; API ida e volta |
+| Os campos congelados não mudam depois do início | CHECK `assessments_start_check` (cópia toda ou nada; obrigatória em `in_progress` e `completed`); trigger `napi_guard_assessment_history()` congela escopo, referência, responsável **e a janela** (`authorized_from`, `authorized_until`) fora de `draft` e recusa qualquer UPDATE de linha final | HG (T03; linhas `authorized_from` e `authorized_until` do dataset de `AssessmentHistoryGuardTest`); API "keeps the confirmation of a started assessment when its environment changes". Se uma tarefa futura permitir estender a janela em andamento, o trigger relaxa e o hash de todo assessment iniciado deixa de ser reproduzível: exige decisão do Owner |
+| O algoritmo v2 é estável | uma única classe, usada pelos três consumidores | Unit `ScopeConfirmationHashTest` (strings canônicas e hashes literais calculados fora da classe); TT meta literal; API ida e volta |
+| O fuso é UTC | `timestamp(0)` sem fuso nas colunas da janela e `'timezone' => 'UTC'` fixo em `config/app.php` (linha 68): os instantes lidos são UTC, e o hash os formata com `utc()` | rege o hash **e** a recusa 4 (janela e "agora" comparados em UTC). Mudar o fuso da aplicação moveria todos os hashes recalculados e a janela efetiva; sem teste que fixe o fuso, a linha de configuração é código revisado | Unit (instantes explícitos em UTC, também sob outro `date.timezone`) |
 | Editar o Environment não muda o hash do assessment | o `show` depois do início lê a cópia; a cópia é literal (escopo e referência byte a byte; o responsável é o mesmo ULID lido por `whereKey`) | API: os três campos do Environment mudam, o hash do iniciado não muda, um rascunho novo no mesmo Environment mostra outro hash |
 
 Nenhuma premissa se mostrou falsa no código.
@@ -774,16 +812,21 @@ TT e API como no T05.
 
 | Teste | O que prova |
 |---|---|
-| Unit, vetores v1, hashes literais, um campo muda, posições, `null` ≠ `''`, sem normalização (NFC/NFD, espaço, caixa), UTF-8 inválido, mapas ordenados e listas na ordem, tipos recusados | o algoritmo v1, sem banco |
+| Unit, vetores v2 (substituem os v1), hashes literais, um campo muda, a janela (cada ponta, `null`, mesmo instante em outro offset, microssegundos), ano civil ≠ ano ISO (2027-01-01, 2024-12-30) e os extremos 0001 e 9999, posições, `null` ≠ `''`, sem normalização (NFC/NFD, espaço, caixa), UTF-8 inválido, mapas ordenados e listas na ordem, tipos recusados | o algoritmo v2, sem banco |
 | TT "starts a draft with a copy..." (alterado) | `meta` exato com o hash literal da cópia; nenhum texto do escopo ou da referência na linha de auditoria |
 | TT "refuses a confirmation that does not match..." (vazio, um dígito, maiúsculas, com espaços, de outra autorização) | 409 `{message}` exato, sem hash nem escopo; nada gravado; nenhuma auditoria; nenhum `AssessmentStarted` (espião `Event::listen`, sem `Event::fake`, que calaria a auditoria) |
 | TT "compares against the environment row it locked..." | a comparação usa a linha travada, não o model já carregado |
 | TT "answers not found, not a stale confirmation..." | outro tenant e ator sem membership dão não encontrado antes de qualquer 409 |
 | TT "reports the earlier refusal..." | as recusas 3 a 6 vencem um hash vencido, inclusive o 422 de escopo vazio |
 | TT "Assessment statement order" (SA-1, SA-2, SA-3) | em `start`, `complete`, `cancel` e `update`, nenhum SELECT simples em `assessments` antes do `FOR UPDATE` e nenhuma escrita antes dele; no `start` bem-sucedido, só `update assessments` e `insert audit_logs`, depois de todos os locks; no hash divergente, os seis locks na ordem e nenhuma escrita |
-| API "shows the environment's current authorization..." (alterado) e "shows no authorization... cancelled before the start" (asserção acrescentada) | o hash literal em `draft` e depois do início; `null` sem cópia |
-| API "Assessment scope confirmation through the show" | hash da cópia em `in_progress`, `completed` e cancelado depois do início; ida e volta `show` → `start` → auditoria → `show`; editar o Environment depois do início não muda o hash; editar escopo, referência ou responsável pelo `PATCH` antes do início torna o hash antigo um 409 sem gravação, e o novo inicia |
-| TT "records the hash of the assessment's frozen copy, never of its environment" (correção pós-revisão, QE-1) | o `meta` do `assessment_started` vem da cópia congelada, não do Environment, mesmo que o Environment mude depois (D3: a auditoria guarda o valor do início) |
+| API "shows the environment's current authorization..." (alterado; v2: inclui a janela) e "shows no authorization... cancelled before the start" (asserção acrescentada) | o hash literal em `draft` e depois do início; `null` sem cópia |
+| API "shows exactly the documented keys, with no algorithm marker..." (v2) | o `show` e a listagem têm exatamente as 22 chaves documentadas, em `draft` e depois do início: nenhum marcador de algoritmo |
+| API "Assessment scope confirmation through the show" (v2: o hash inclui a janela) | hash da cópia em `in_progress`, `completed` e cancelado depois do início; ida e volta `show` → `start` → auditoria → `show`; editar o Environment depois do início não muda o hash; editar escopo, referência ou responsável pelo `PATCH` antes do início torna o hash antigo um 409 sem gravação, e o novo inicia |
+| TT "refuses a confirmation read before the window was edited" e API "refuses the hash read before the window was widened..." (v2) | EA-1: hash lido, janela editada pelo `UpdateAssessment`, `start` com o hash antigo → 409, nada gravado, sem evento nem auditoria; o hash novo inicia. O "sem evento" é provado só no TT, pelo espião `Event::listen`; a API prova a ausência de linha de auditoria |
+| API "changes the show hash when only the window is edited in draft" (v2) | editar só `authorized_from` ou só `authorized_until` muda o hash do `show` e da listagem |
+| TT "refuses a confirmation that does not match..." (alterado no v2) | a mensagem do 409 agora nomeia os itens confirmados (escopo, referência, responsável e janela) e manda reler o assessment, sem valor nem hash; o caso "of another authorization" é um literal v2 de cinco elementos |
+| TT "compares against the environment row it locked..." (alterado no v2) | o hash em memória inclui a janela |
+| TT "records the hash of the assessment's frozen copy, never of its environment" (v2: inclui a janela e não é o hash sem janela) (correção pós-revisão, QE-1) | o `meta` do `assessment_started` vem da cópia congelada, não do Environment, mesmo que o Environment mude depois (D3: a auditoria guarda o valor do início) |
 | API "lists the confirmation hash on every row..." (correção pós-revisão, QE-3) | o campo também aparece na listagem: em `draft`, o hash dos valores atuais do Environment; depois do início, o hash da cópia |
 
 Os testes de query log provam a ordem e o modo de lock das consultas numa só
@@ -811,7 +854,9 @@ Sem Abstraction Review: nenhuma interface, base class ou helper compartilhado.
 
 - **EA-1:** a janela (`authorized_from`, `authorized_until`) não faz parte da
   confirmação no v1. Há decisão pendente com o Owner antes do T07: aceitar
-  assim, ou adotar um v2 que inclua a janela.
+  assim, ou adotar um v2 que inclua a janela. **Resolvido pelo v2** (decisão do
+  Owner de 2026-12-22, GOVERNANCE §13): a janela entra no hash, entregue no T06
+  antes do merge.
 - **EA-5:** 422 para o formato da confirmação `^[0-9a-f]{64}$` no FormRequest,
   e o corpo do 409 documentado em `docs/api/v1.md` quando a rota entrar.
 - **SA-2:** o hash confirma conteúdo; não é capability nem nonce. A rota exige
@@ -819,6 +864,12 @@ Sem Abstraction Review: nenhuma interface, base class ou helper compartilhado.
   de autorização.
 - **SA-4:** o início público mantém `permission:assessments.start`, que exige
   membership ativa; `sole()` aceita qualquer status de membership.
+- **SA2-3:** o `classification` do Environment não é confirmado nem
+  congelado no início. Regra: todo campo que ganhar significado de autorização
+  entra na confirmação (v3, com marcador e decisão do Owner) ou é congelado
+  no `start`.
+- **SA2-5:** os testes de organização estrangeira da rota de início têm de
+  afirmar o corpo da resposta, e não só o 404.
 - **EA-4:** as demais recusas do `start` ainda carregam as relações na
   exceção; aplicar `withoutRelations()` a todas as factories é tarefa
   posterior.
@@ -827,8 +878,15 @@ Sem Abstraction Review: nenhuma interface, base class ou helper compartilhado.
 
 - **RK4** segue aberto (acima); a intercalação `PATCH` de título depois de um
   início continua inalcançável por HTTP até o T07.
-- Se o ADR-0015 deve apontar para o algoritmo v1 na aceitação: questão
-  levada ao Owner pelo EM; o ADR não foi editado no T06.
+- O ADR-0015, item 11, foi editado neste T06 para listar a janela entre os
+  valores confirmados, por decisão do Owner de 2026-12-22 (algoritmo v2); o
+  status do ADR não mudou. Se o ADR deve apontar para o algoritmo v2 na
+  aceitação segue como questão do Owner.
 - O algoritmo depende de comportamentos específicos do `json_encode` do PHP
   (acima). Um cliente que recalcule o hash em outra linguagem tem de
   reproduzi-los; hoje o cliente só devolve o valor do `show`.
+- Recomputar fora do PHP exige escrever o instante com seis dígitos de fração e
+  `Z` (`2026-12-06T10:00:00.000000Z`). O `toISOString()` do JavaScript escreve
+  só milissegundos (`.000Z`), e o `isoformat()` do Python omite `.ffffff`
+  quando é zero e escreve `+00:00`: em ambos o hash diverge de todo
+  `start`. Tratar um verificador fora do PHP é um v3 e decisão do Owner.
