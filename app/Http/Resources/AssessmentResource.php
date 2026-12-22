@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Domain\Assessments\Enums\AssessmentStatus;
+use App\Domain\Assessments\ScopeConfirmationHash;
 use App\Models\Assessment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -16,6 +17,13 @@ class AssessmentResource extends JsonResource
      * Transform the resource into an array. In draft the scope, the reference
      * and the responsible are the environment's current ones; from the start
      * they are the assessment's own copy (ADR-0015, item 10).
+     *
+     * authorized_scope_sha256 is the confirmation hash of exactly those three
+     * values and the assessment's own window (item 11; ScopeConfirmationHash,
+     * v2): in draft the one the start must receive, afterwards the one of the
+     * frozen copy. The window always comes from the assessment itself. A
+     * draft cancelled before the start has no copy, so it has no hash (null),
+     * never the hash of nulls.
      *
      * @return array<string, mixed>
      */
@@ -38,6 +46,13 @@ class AssessmentResource extends JsonResource
             'authorized_scope' => $source->authorized_scope,
             'authorization_reference' => $source->authorization_reference,
             'responsible_membership_id' => $source->responsible_membership_id,
+            'authorized_scope_sha256' => $source->authorized_scope === null ? null : ScopeConfirmationHash::hash(
+                $source->authorized_scope,
+                $source->authorization_reference,
+                $source->responsible_membership_id,
+                $this->authorized_from,
+                $this->authorized_until,
+            ),
             'started_by_membership_id' => $this->started_by_membership_id,
             'started_at' => $this->started_at,
             'finished_by_membership_id' => $this->finished_by_membership_id,

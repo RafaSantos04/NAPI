@@ -156,7 +156,16 @@ Source: relation methods in `app/Models/*` and foreign keys in
   (409); events `assessment_started|_completed|_cancelled`; trigger
   `assessments_history_guard` (`napi_guard_assessment_history()`). Tests:
   `AssessmentTransitionTest`, `AssessmentHistoryGuardTest`,
-  `AssessmentEntrypointTest`, `Unit/.../AssessmentStatusTest`.
+  `AssessmentEntrypointTest`, `Unit/.../AssessmentStatusTest`. Since P4-T06:
+  `ScopeConfirmationHash` (confirmation hash algorithm v2, which also
+  covers the execution window; the single source for the `show` field `authorized_scope_sha256`, the
+  start's required confirmation argument, compared last with `hash_equals()`
+  against the locked Environment row and the locked assessment's window, 409
+  on mismatch with nothing written, and the `assessment_started` meta); no
+  column, recomputed from the frozen copy (Engineering Owner decisions D1 to
+  D4 of 2026-12-21 and the v2 decision of 2026-12-22;
+  `docs/product/phases/p4-assessments.md`, T06). Test:
+  `Unit/.../ScopeConfirmationHashTest`.
 - **Database-enforced today:** Environment and specification belong to the
   same Application; the version belongs to the specification; all memberships
   belong to the tenant (composite FKs); links immutable; no DELETE; CHECKs on
@@ -167,12 +176,13 @@ Source: relation methods in `app/Models/*` and foreign keys in
   accepted residual RK1) (DOCUMENTED: `docs/product/phases/p4-assessments.md`).
 - **Not reachable yet** (GOVERNANCE.md §6.5): no route, permission, Policy,
   command, job or listener calls `StartAssessment` or `CompleteAssessment`;
-  they are guarded by `AssessmentEntrypointTest` until T06 and T07 are
-  integrated. Since P4-T04, `CancelAssessment`, `CreateAssessment` and
+  they are guarded by `AssessmentEntrypointTest` until T07 is integrated
+  (T06 kept `start` internal, decision D1 of 2026-12-21). Since P4-T04, `CancelAssessment`, `CreateAssessment` and
   `UpdateAssessment` are reached through the API. Tinker is a privileged operational interface, not
   a public entrypoint (Owner decision of 2026-12-13, RK2).
 - **Not yet enforced** (DOCUMENTED): the `assessments.start` and
-  `assessments.complete` permissions, their routes and the scope hash (T06),
+  `assessments.complete` permissions and their routes (T07), the format
+  validation of the confirmation hash in the public start request (T07),
   the checklist (T07), and a database freeze of `title` after the start
   ([ENG-FIND-043](../management/ENGINEERING_FINDINGS.md#eng-find-043), for
   the P4-T08 JUDGE). `assessments.view`, `create`, `update`, `cancel` and
@@ -200,8 +210,8 @@ Source: relation methods in `app/Models/*` and foreign keys in
   | Item 6 | `napi_guard_assessment_history()`: a final row does not change; outside `draft` the scope copy, window and start do not change; the state never returns to `draft` | PROPOSED. Approved for P4-T03 by Engineering Owner on 2026-12-13 (A4), with an allow-list of status pairs that also refuses `draft → completed`; UPDATE only; `title` not frozen (U4) | T03 |
   | Item 7 | One Action per transition, `AssessmentLifecycleException` (409), `status` not in any payload, a `match` on the enum, no state-machine package | PROPOSED, except "only by Actions" (CONFIRMED). Approved for P4-T03 by Engineering Owner on 2026-12-13 (A5); archived ancestors keep their own lifecycle exceptions (409) | T03 |
   | Item 8 | Locks: Project, Application, specification and Environment `FOR SHARE`, the assessment `FOR UPDATE` | PROPOSED. Approved for P4-T03 by Engineering Owner on 2026-12-13 (A6), plus the responsible membership `FOR SHARE` at `start` | T03 |
-  | Item 21 | Events `assessment_started`, `_completed`, `_cancelled` and their fields | PROPOSED; audit inside the transaction is ADR-0005 (*Accepted*). Approved for P4-T03 by Engineering Owner on 2026-12-13 (A7); the scope SHA-256 joins `_started` in T06 | T03 |
-  | Items 10, 11 | Scope copied at `start` and confirmed by SHA-256 | CONFIRMED (decision B) | T06 |
+  | Item 21 | Events `assessment_started`, `_completed`, `_cancelled` and their fields | PROPOSED; audit inside the transaction is ADR-0005 (*Accepted*). Approved for P4-T03 by Engineering Owner on 2026-12-13 (A7); the scope SHA-256 joins `_started` in T06 (delivered in P4-T06, see row Items 10, 11) | T03 |
+  | Items 10, 11 | Scope copied at `start` and confirmed by SHA-256 | CONFIRMED (decision B). Implemented in P4-T06 under Engineering Owner decisions D1 to D4 of 2026-12-21 and the v2 decision of 2026-12-22: `start` stays internal; hash algorithm v2 (positional `[scope, reference, responsible, authorized_from, authorized_until]`, the first three as stored and the window as UTC `Y-m-d\TH:i:s.u\Z` or `null`, recursive key ordering for maps, fixed `json_encode` flags, lowercase hex SHA-256); no column; `null` for a draft cancelled before the start | T06 |
   | Items 5, 13–17 | `start` creates the checklist; `complete` needs no pending item | Catalog only, no organization items: CONFIRMED (decision F); the rest PROPOSED | T07 |
   | Item 18 | Who starts, completes and cancels | `assessments.*` and start/complete by owner and manager: CONFIRMED (Status, decision A); the cancel split PROPOSED. Approved for P4-T04 by Engineering Owner on 2026-12-15 (T1, T2): five permissions now (`view`, `create`, `update`, `cancel`, `cancel_own`), no `start` or `complete` case until the task that exposes them; the route requires `cancel_own` (all roles), the Policy allows `cancel` or `cancel_own` on an assessment the caller's membership created; the member holds `view`, `create`, `update` and `cancel_own` | T04 |
   | Item 19 | Role is never tested in a controller, middleware or Policy; a foreign tenant and a missing permission answer 404; an invalid state, 409 | PROPOSED. Approved for P4-T04 by Engineering Owner on 2026-12-15 (T3), with a qualification that resolves the divergence with the literal reading: 404 at the permission and tenant layer, 403 when the contextual Policy denies a resource the caller could reach (`cancel_own` on another member's assessment), 409 for an invalid state, 422 for validation | T04 |
@@ -209,7 +219,7 @@ Source: relation methods in `app/Models/*` and foreign keys in
   | Items 2, 5, 7 | Environment and version fixed at creation; `status` and links never in a payload; creation requires compatible, active ancestors | Decision D CONFIRMED (Environment and version never change); the rest PROPOSED. Approved for P4-T04 by Engineering Owner on 2026-12-15 (T5): `title` (max 150); the version of a specification of the same Application, mandatory; an optional window; Project, Application, Environment and specification must be active, otherwise 409; the assessment is born `draft` with the caller's membership. Engineering Manager readings (not Owner decisions): (round 2) the approved T5 text has two conflicting clauses, "a versão da especificação (obrigatória, de uma especificação ativa da mesma Application; se não for, 422)" and "Exige Project, Application, Environment e especificação ativos; se não, 409"; the EM resolved the conflict inside the approved text in favour of 409, following ADR-0015 items 5 and 9 and the A3 precedent (an archived ancestor freezes with 409), so an archived specification is 409 and 422 applies only to a foreign or unknown version; the Owner is informed in the delivery and may change it (one condition in `CreateAssessment`); (round 2, under [API_CONTRACT.md](API_CONTRACT.md) dates as ISO-8601 UTC) the window is read as instants, converted to UTC once, with `authorized_until` after `authorized_from`; (round 4, a technical input limit) an instant outside 0001-01-01T00:00:00Z to 9999-12-31T23:59:59Z is 422; (round 5, a technical input limit under API_CONTRACT dates as ISO-8601) `authorized_from` and `authorized_until` accept only `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS` with an optional fraction and `Z`, a `+/-HH:MM` offset or none (read as UTC), on a real calendar date; anything else is 422 | T04 |
   | Items 5, 6 | `title` and window editable in `draft` | PROPOSED. Approved for P4-T04 by Engineering Owner on 2026-12-15 (T6): `PATCH` edits title and window only in `draft`, 409 from the Action otherwise; no migration, so the database does not freeze `title` ([ENG-FIND-043](../management/ENGINEERING_FINDINGS.md#eng-find-043)) | T04 |
   | Item 5 | Length limits | Approved for P4-T04 by Engineering Owner on 2026-12-15 (T7): `title` max 150; `cancellation_reason` max 2000, an explicit Owner decision for the T04 contract, not a consequence of the `text` column | T04 |
-  | Item 10 | What `show` returns before and after the start | CONFIRMED (decision B). Approved for P4-T04 by Engineering Owner on 2026-12-15 (T8): in `draft`, the Environment's current scope, reference and responsible; after the start, the assessment's own copy; no hash (T06); `cancellation_reason` is in the resource | T04 |
+  | Item 10 | What `show` returns before and after the start | CONFIRMED (decision B). Approved for P4-T04 by Engineering Owner on 2026-12-15 (T8): in `draft`, the Environment's current scope, reference and responsible; after the start, the assessment's own copy; no hash (T06) (delivered in P4-T06, see row Items 10, 11); `cancellation_reason` is in the resource | T04 |
   | Item 21 | `assessment_created` and `assessment_updated` | PROPOSED; audit inside the transaction is ADR-0005 (*Accepted*). Approved for P4-T04 by Engineering Owner on 2026-12-15 (T9): written in the Action's transaction, `assessment_updated` with field names only; `cancellation_reason` and `notes` never enter the trail | T04 |
   | — | What the internal `start` of T03 writes before T06 exists, given that the T02 CHECK requires the scope copy in `in_progress` | Answered on 2026-12-13, option A: it copies the Environment's current scope, reference and responsible under the Environment lock, without hash confirmation; T06 adds the hash argument, the 409 on mismatch and the hash in the audit entry | T03 |
 

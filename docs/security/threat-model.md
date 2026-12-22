@@ -136,7 +136,7 @@ Testes transversais em `tests/Feature/Security/ProjectTreeSecurityTest.php`.
 | Escalada via arquivamento | ✅ | `*.archive` × `*.archive_own` + criador do Project na Policy; responsável não arquiva | por slice | — |
 | Exclusão destrutiva | ✅ | sem rota DELETE; FKs `restrict` | `never deletes records of the project tree` | — |
 | Escrita sem trilha ou trilha sem escrita | ✅ | evento síncrono dentro da transação da Action | as 12 operações: 1 linha exata e rollback quando a trilha falha | — |
-| Escopo autorizado vazando em logs | ✅ | `environment_updated` registra só nomes de campos | `EnvironmentTest` | — |
+| Escopo autorizado vazando em logs | ✅ | `environment_updated` registra só nomes de campos; `assessment_started` nunca grava o texto, mas o SHA-256 sem sal (algoritmo v2) do escopo, da referência, do responsável e da janela de execução | `EnvironmentTest` | o digest sem sal confirma texto adivinhável offline. Hoje não há leitura da auditoria (audit.md, "Proteção dos próprios logs"); qualquer leitura ou exportação futura (P8) tem de exigir `assessments.view` na mesma organização, ou omitir o campo |
 | Escrita concorrente com arquivamento do ancestral | ⚠️ | ancestrais `FOR SHARE` de cima para baixo, linha alterada `FOR UPDATE` | sem teste paralelo (como no P1) | protocolo de lock verificado por revisão, não por teste |
 | Abuso de volume nas rotas novas | ✅ | `throttle:authenticated` (120 / min por usuário) e corpo até 64 KB em todas as rotas (P2.5-T02 e T03), exceto o import OpenAPI: 2 MB depois da autenticação e das cotas `api-imports`, YAML até 512 KB e teto de nós contra "billion laughs" (P3-T04) | `LoginThrottleTest`, `InputLimitsTest`, `RouteCoverageTest` | FIND-016 resolvido no P2.5 |
 

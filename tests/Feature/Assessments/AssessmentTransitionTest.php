@@ -7,21 +7,25 @@ use App\Domain\Assessments\Actions\StartAssessment;
 use App\Domain\Assessments\Actions\UpdateAssessment;
 use App\Domain\Assessments\Enums\AssessmentStatus;
 use App\Domain\Assessments\Exceptions\AssessmentLifecycleException;
+use App\Domain\Assessments\ScopeConfirmationHash;
 use App\Domain\IAM\AuditContext;
 use App\Domain\Projects\Exceptions\ApplicationLifecycleException;
 use App\Domain\Projects\Exceptions\EnvironmentLifecycleException;
 use App\Domain\Projects\Exceptions\ProjectLifecycleException;
 use App\Domain\Tenancy\Enums\OrganizationMembershipStatus;
 use App\DTOs\UpdateAssessmentDto;
+use App\Events\AssessmentStarted;
 use App\Models\ApiSpecification;
 use App\Models\Assessment;
 use App\Models\AuditLog;
+use App\Models\Environment;
 use App\Models\Organization;
 use App\Models\OrganizationMembership;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 
 // P4-T03 (ADR-0015, items 5 to 9, 12 and 21; Engineering Owner decision of
@@ -65,16 +69,73 @@ function assessmentActor(Assessment $assessment): User
     return $user;
 }
 
+/**
+ * The confirmation of the environment's authorization and the assessment's
+ * window as stored now, through
+ * the production algorithm: the unit vectors pin that algorithm, so the tests
+ * that are not about the confirmation start with a valid one.
+ */
+function currentScopeConfirmation(Assessment $assessment): string
+{
+    $environment = Environment::findOrFail($assessment->environment_id);
+    $window = Assessment::findOrFail($assessment->id);
+
+    return ScopeConfirmationHash::hash($environment->authorized_scope, $environment->authorization_reference, $environment->responsible_membership_id, $window->authorized_from, $window->authorized_until);
+}
+
 function transitionAssessment(string $transition, Assessment $assessment, User $actor, ?Organization $organization = null): void
 {
     $organization ??= $assessment->organization;
     $context = new AuditContext($actor->id);
 
     match ($transition) {
-        'start' => StartAssessment::execute($organization, $assessment, $actor, $context),
+        'start' => StartAssessment::execute($organization, $assessment, $actor, currentScopeConfirmation($assessment), $context),
         'complete' => CompleteAssessment::execute($organization, $assessment, $actor, $context),
         'cancel' => CancelAssessment::execute($organization, $assessment, $actor, ASSESSMENT_CANCELLATION_REASON, $context),
     };
+}
+
+function startAssessmentWith(Assessment $assessment, User $actor, string $confirmation, ?Organization $organization = null): void
+{
+    StartAssessment::execute($organization ?? $assessment->organization, $assessment, $actor, $confirmation, new AuditContext($actor->id));
+}
+
+/**
+ * The query log as "<verb> <table>[ share|update]", in order. Bindings are
+ * never read.
+ *
+ * @return list<string>
+ */
+function assessmentStatements(): array
+{
+    return collect(DB::getQueryLog())->pluck('query')->map(function (string $query): string {
+        $sql = strtolower((string) preg_replace('/\s+/', ' ', trim($query)));
+        preg_match('/^(select|insert|update|delete)\b/', $sql, $verb);
+        if (preg_match('/^(?:insert into|update|delete from) "?(\w+)"?/', $sql, $table) !== 1) {
+            preg_match('/ from "?(\w+)"?/', $sql, $table);
+        }
+        $lock = preg_match('/ for (share|update)$/', $sql, $mode) === 1 ? ' '.$mode[1] : '';
+
+        return ($verb[1] ?? 'other').' '.($table[1] ?? '?').$lock;
+    })->values()->all();
+}
+
+/**
+ * @param  list<string>  $statements
+ * @return list<string>
+ */
+function assessmentLockingStatements(array $statements): array
+{
+    return array_values(array_filter($statements, fn (string $statement) => preg_match('/ (share|update)$/', $statement) === 1));
+}
+
+/**
+ * @param  list<string>  $statements
+ * @return array<int, string>
+ */
+function assessmentWritingStatements(array $statements): array
+{
+    return array_filter($statements, fn (string $statement) => preg_match('/^(insert|update|delete) /', $statement) === 1);
 }
 
 /**
@@ -144,7 +205,10 @@ describe('Assessment transitions', function () {
                 'api_specification_version_id' => $assessment->api_specification_version_id,
                 'authorized_from' => '2026-12-13T10:00:00+00:00',
                 'authorized_until' => '2026-12-13T14:00:00+00:00',
-            ]);
+                // Algorithm v2 written out: the copy and its window, as JSON, hashed.
+                'authorized_scope_sha256' => hash('sha256', '["api.staging.example.test, read-only accounts","SOW-7","'.$environment->responsible_membership_id.'","2026-12-13T10:00:00.000000Z","2026-12-13T14:00:00.000000Z"]'),
+            ])
+            ->and(json_encode(DB::table('audit_logs')->sole()))->not->toContain('api.staging')->not->toContain('SOW-7');
     });
 
     it('completes an assessment in progress', function () {
@@ -634,5 +698,238 @@ describe('Assessment update locks', function () {
             ->all();
         expect($locks)->toBe(['projects share', 'applications share', 'api_specifications share', 'environments share', 'assessments update'])
             ->and($assessment->fresh()->title)->toBe('Renamed');
+    });
+});
+
+// P4-T06 (ADR-0015, item 11; Engineering Owner decisions D1 to D3 of
+// 2026-12-21): the start copies the authorization only when it receives the
+// confirmation hash of the environment row it locked. The start has no route
+// until P4-T07, so the 409 is the exception's own rendering.
+describe('Assessment scope confirmation', function () {
+    it('refuses a confirmation that does not match the locked authorization, writing nothing', function (string $case) {
+        $assessment = startableAssessment();
+        $assessment->environment->forceFill(['authorized_scope' => 'api.staging.example.test, read-only accounts', 'authorization_reference' => 'SOW-7'])->save();
+        $current = currentScopeConfirmation($assessment);
+        $confirmation = match ($case) {
+            'empty' => '',
+            'one digit changed' => substr($current, 0, -1).($current[63] === '0' ? '1' : '0'),
+            'uppercase' => strtoupper($current),
+            'padded' => " {$current}\n",
+            'of another authorization' => hash('sha256', '["api.staging.example.test, read-only accounts","SOW-8","'.$assessment->environment->responsible_membership_id.'","2026-12-13T10:00:00.000000Z","2026-12-13T14:00:00.000000Z"]'),
+        };
+        $before = assessmentSnapshot($assessment);
+        $actor = assessmentActor($assessment);
+        $started = [];
+        // A spy, not Event::fake(): faking would also silence the audit
+        // listener and make "no audit entry" prove nothing.
+        Event::listen(AssessmentStarted::class, function (AssessmentStarted $event) use (&$started) {
+            $started[] = $event;
+        });
+
+        expect($confirmation)->not->toBe($current);
+        expect(fn () => startAssessmentWith($assessment, $actor, $confirmation))
+            ->toThrow(function (AssessmentLifecycleException $exception) use ($confirmation, $current) {
+                $response = $exception->render();
+                expect($response->getStatusCode())->toBe(409)
+                    ->and(json_decode((string) $response->getContent(), true))
+                    ->toBe(['message' => 'The authorization changed since it was confirmed: read the assessment again and confirm its current scope, reference, responsible and window.']);
+                expect($exception->getMessage())->not->toContain('api.staging')->not->toContain('SOW-7')->not->toContain($current);
+                if (trim($confirmation) !== '') {
+                    expect($exception->getMessage())->not->toContain(trim($confirmation));
+                }
+                expect($exception->assessment->getRelations())->toBe([])
+                    ->and($exception->assessment->authorized_scope)->toBeNull();
+            });
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and($assessment->fresh()->status)->toBe(AssessmentStatus::Draft)
+            ->and(AuditLog::count())->toBe(0)
+            ->and($started)->toBe([]);
+    })->with(['empty', 'one digit changed', 'uppercase', 'padded', 'of another authorization']);
+
+    // The G1 analogue: the caller's model was loaded, and confirmed, before
+    // the row changed; the start must compare with the row it locks.
+    it('compares against the environment row it locked, not the one already in memory', function () {
+        $assessment = startableAssessment();
+        $assessment->load('environment');
+        $confirmed = ScopeConfirmationHash::hash($assessment->environment->authorized_scope, $assessment->environment->authorization_reference, $assessment->environment->responsible_membership_id, $assessment->authorized_from, $assessment->authorized_until);
+        DB::table('environments')->where('id', $assessment->environment_id)->update(['authorization_reference' => 'SOW-11']);
+        $before = assessmentSnapshot($assessment);
+        $actor = assessmentActor($assessment);
+
+        expect(fn () => startAssessmentWith($assessment, $actor, $confirmed))
+            ->toThrow(AssessmentLifecycleException::class, 'The authorization changed since it was confirmed');
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and(AuditLog::count())->toBe(0);
+    });
+
+    // EA-1 (Engineering Owner decision of 2026-12-22): the manager confirmed
+    // the hash the show returned; the window was widened afterwards, through
+    // the same action a member uses in draft.
+    it('refuses a confirmation read before the window was edited', function () {
+        $assessment = startableAssessment();
+        $actor = assessmentActor($assessment);
+        $stale = currentScopeConfirmation($assessment);
+        UpdateAssessment::execute($assessment->organization, $assessment, new UpdateAssessmentDto(['authorized_until' => '2026-12-14 14:00:00']), new AuditContext($actor->id));
+        $before = assessmentSnapshot($assessment);
+        $auditEntries = AuditLog::count();
+        $started = [];
+        Event::listen(AssessmentStarted::class, function () use (&$started) {
+            $started[] = true;
+        });
+
+        expect(fn () => startAssessmentWith($assessment, $actor, $stale))
+            ->toThrow(AssessmentLifecycleException::class, 'The authorization changed since it was confirmed');
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and($assessment->fresh()->status)->toBe(AssessmentStatus::Draft)
+            ->and(AuditLog::where('action', 'assessment_started')->count())->toBe(0)
+            ->and(AuditLog::count())->toBe($auditEntries)
+            ->and($started)->toBe([])
+            ->and(currentScopeConfirmation($assessment))->not->toBe($stale);
+
+        // The hash read after the edit is the one that starts it.
+        startAssessmentWith($assessment, $actor, currentScopeConfirmation($assessment));
+        expect($assessment->fresh()->status)->toBe(AssessmentStatus::InProgress);
+    });
+
+    it('answers not found, not a stale confirmation, outside the organization', function (string $case) {
+        $assessment = startableAssessment();
+        $before = assessmentSnapshot($assessment);
+        $outsider = User::factory()->create();
+        $organization = $case === 'assessment of another organization' ? organizationFor($outsider) : $assessment->organization;
+
+        expect(fn () => startAssessmentWith($assessment, $outsider, '', $organization))
+            ->toThrow(ModelNotFoundException::class);
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and(AuditLog::count())->toBe(0);
+    })->with(['assessment of another organization', 'actor without a membership in it']);
+
+    // The order of the start's docblock: every earlier refusal wins over a
+    // stale confirmation, the blank scope's 422 included.
+    it('reports the earlier refusal, not the stale confirmation, when a precondition also fails', function (string $case) {
+        $assessment = $case === 'cannot start' ? Assessment::factory()->inProgress()->create() : startableAssessment(
+            $case === 'no window' ? ['authorized_from' => null, 'authorized_until' => null] : [],
+        );
+        match ($case) {
+            'outside the window' => $this->travelTo('2026-12-13 14:00:01'),
+            'inactive responsible' => $assessment->environment->responsible->forceFill(['status' => OrganizationMembershipStatus::Disabled])->save(),
+            'archived environment' => $assessment->environment->forceFill(['archived_at' => now()])->save(),
+            'blank scope' => DB::table('environments')->where('id', $assessment->environment_id)->update(['authorized_scope' => '   ']),
+            default => null,
+        };
+        $before = assessmentSnapshot($assessment);
+        $actor = assessmentActor($assessment);
+
+        $refusal = expect(fn () => startAssessmentWith($assessment, $actor, hash('sha256', 'not this authorization')));
+
+        match ($case) {
+            'cannot start' => $refusal->toThrow(AssessmentLifecycleException::class, 'The assessment cannot go from in_progress to in_progress.'),
+            'no window' => $refusal->toThrow(AssessmentLifecycleException::class, 'The assessment has no authorized window.'),
+            'outside the window' => $refusal->toThrow(AssessmentLifecycleException::class, 'The assessment is outside its authorized window.'),
+            'inactive responsible' => $refusal->toThrow(AssessmentLifecycleException::class, 'The environment responsible has no active membership.'),
+            'archived environment' => $refusal->toThrow(EnvironmentLifecycleException::class),
+            'blank scope' => $refusal->toThrow(function (ValidationException $exception) {
+                expect($exception->status)->toBe(422)
+                    ->and($exception->errors())->toBe(['authorized_scope' => ['The environment has no authorized scope to start from.']]);
+            }),
+        };
+
+        expect(assessmentSnapshot($assessment))->toBe($before)
+            ->and(AuditLog::count())->toBe(0);
+    })->with(['cannot start', 'no window', 'outside the window', 'inactive responsible', 'archived environment', 'blank scope']);
+
+    // D3: the audit keeps the value of the start. An event built later, for
+    // an environment that has since changed, must still record the copy.
+    it('records the hash of the assessment\'s frozen copy, never of its environment', function () {
+        $assessment = Assessment::factory()->inProgress()->create([
+            'authorized_scope' => 'copied at the start',
+            'authorization_reference' => 'SOW-1',
+        ]);
+        $replacement = OrganizationMembership::factory()->for($assessment->organization)->create();
+        $assessment->environment->forceFill([
+            'authorized_scope' => 'edited later',
+            'authorization_reference' => 'SOW-2',
+            'responsible_membership_id' => $replacement->id,
+        ])->save();
+        $copyHash = ScopeConfirmationHash::hash('copied at the start', 'SOW-1', $assessment->responsible_membership_id, $assessment->authorized_from, $assessment->authorized_until);
+        $environmentHash = currentScopeConfirmation($assessment);
+
+        $meta = (new AssessmentStarted($assessment->fresh(), new AuditContext(assessmentActor($assessment)->id)))->auditEntry()['meta'];
+        $windowless = ScopeConfirmationHash::hash('copied at the start', 'SOW-1', $assessment->responsible_membership_id, null, null);
+
+        expect($assessment->responsible_membership_id)->not->toBe($replacement->id)
+            ->and($copyHash)->not->toBe($environmentHash)
+            ->and($meta['authorized_scope_sha256'])->toBe($copyHash)
+            ->and($meta['authorized_scope_sha256'])->not->toBe($environmentHash)
+            // The frozen window is part of what the entry records.
+            ->and($assessment->authorized_from)->not->toBeNull()
+            ->and($meta['authorized_scope_sha256'])->not->toBe($windowless);
+    });
+});
+
+// P4-T06 (Engineering Owner decision D4 of 2026-12-21; Security Assurance
+// finding SA-3 of P4-T05): the order of the statements on one connection.
+// Evidence of the order and lock mode of each read and write, not a
+// concurrency proof: nothing here interleaves two transactions (RK4 stays
+// open).
+describe('Assessment statement order', function () {
+    it('reads the assessment only through its FOR UPDATE lock before deciding, and writes after it', function (string $operation) {
+        $assessment = $operation === 'update' ? startableAssessment() : assessmentReadyFor($operation);
+        $actor = assessmentActor($assessment);
+        $organization = $assessment->organization;
+        $context = new AuditContext($actor->id);
+        $confirmation = $operation === 'start' ? currentScopeConfirmation($assessment) : '';
+        DB::enableQueryLog();
+
+        match ($operation) {
+            'start' => StartAssessment::execute($organization, $assessment, $actor, $confirmation, $context),
+            'complete' => CompleteAssessment::execute($organization, $assessment, $actor, $context),
+            'cancel' => CancelAssessment::execute($organization, $assessment, $actor, ASSESSMENT_CANCELLATION_REASON, $context),
+            'update' => UpdateAssessment::execute($organization, $assessment, new UpdateAssessmentDto(['title' => 'Renamed']), $context),
+        };
+
+        $statements = assessmentStatements();
+        $lockAt = array_search('select assessments update', $statements, true);
+        $writes = assessmentWritingStatements($statements);
+        expect($lockAt)->toBeInt()
+            ->and(array_values(array_filter(array_slice($statements, 0, (int) $lockAt), fn (string $statement) => str_starts_with($statement, 'select assessments'))))->toBe([])
+            ->and($writes)->not->toBe([])
+            ->and(min(array_keys($writes)))->toBeGreaterThan($lockAt);
+    })->with(['start', 'complete', 'cancel', 'update']);
+
+    it('writes only after every lock when the start succeeds', function () {
+        $assessment = startableAssessment();
+        $actor = assessmentActor($assessment);
+        $organization = $assessment->organization;
+        $confirmation = currentScopeConfirmation($assessment);
+        DB::enableQueryLog();
+
+        startAssessmentWith($assessment, $actor, $confirmation, $organization);
+
+        $statements = assessmentStatements();
+        $locks = array_filter($statements, fn (string $statement) => preg_match('/ (share|update)$/', $statement) === 1);
+        $writes = assessmentWritingStatements($statements);
+        expect(array_values($writes))->toBe(['update assessments', 'insert audit_logs'])
+            ->and(min(array_keys($writes)))->toBeGreaterThan(max(array_keys($locks)));
+    });
+
+    it('compares the confirmation only after every lock and writes nothing when it differs', function () {
+        $assessment = startableAssessment();
+        $actor = assessmentActor($assessment);
+        $organization = $assessment->organization;
+        DB::enableQueryLog();
+
+        expect(fn () => startAssessmentWith($assessment, $actor, hash('sha256', 'not this authorization'), $organization))
+            ->toThrow(AssessmentLifecycleException::class, 'The authorization changed since it was confirmed');
+
+        $statements = assessmentStatements();
+        expect(assessmentLockingStatements($statements))->toBe([
+            'select projects share', 'select applications share', 'select api_specifications share',
+            'select environments share', 'select assessments update', 'select organization_memberships share',
+        ])
+            ->and(assessmentWritingStatements($statements))->toBe([]);
     });
 });

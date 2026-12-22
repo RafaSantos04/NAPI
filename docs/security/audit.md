@@ -59,7 +59,7 @@ carregado pelo evento.
 | `api_specification_updated` | `ApiSpecificationUpdated` | `UpdateApiSpecification` (P3; só se algo mudou) | `App\Models\ApiSpecification` | `fields` (nomes) |
 | `api_specification_version_imported` | `ApiSpecificationVersionImported` | `ImportApiSpecificationVersion` (P3-T04; não no reimport idempotente) | `App\Models\ApiSpecificationVersion` | `api_specification_id`, `number`, `format`, `openapi_version`, `size_bytes`, `content_sha256`, `endpoints`, `endpoints_added`, `endpoints_removed`; **nunca o documento** |
 | `api_specification_import_rejected` | `ApiSpecificationImportRejected` | `ImportApiSpecificationVersion` (P3-T04), quando o parser recusa com 422; gravado fora da transação | `App\Models\ApiSpecification` | `reason`, `pointer` (até 255 caracteres), `format`, `size_bytes`, `content_sha256`; nunca o documento nem a mensagem do parser |
-| `assessment_started` | `AssessmentStarted` | `StartAssessment` (P4-T03; interna, sem rota até o T06 e o T07) | `App\Models\Assessment` | `environment_id`, `api_specification_version_id`, `authorized_from`, `authorized_until`; **nunca o texto do escopo** (o SHA-256 entra no T06) |
+| `assessment_started` | `AssessmentStarted` | `StartAssessment` (P4-T03; interna, sem rota até o T07) | `App\Models\Assessment` | `environment_id`, `api_specification_version_id`, `authorized_from`, `authorized_until`, `authorized_scope_sha256` (desde o P4-T06: hash de confirmação da cópia congelada e da janela, algoritmo v2 em [P4](../product/phases/p4-assessments.md#t06--autorização-e-escopo-2026-12-21)); **nunca o texto do escopo** nem a referência. `authorized_from` e `authorized_until` saem como ISO 8601 com `+00:00`, sem microssegundos; o hash codifica a janela como `Y-m-d\TH:i:s.u\Z`, então recalcular o hash a partir do `meta` exige recodificar a janela |
 | `assessment_completed` | `AssessmentCompleted` | `CompleteAssessment` (P4-T03; interna, sem rota até o T07) | `App\Models\Assessment` | — |
 | `assessment_created` | `AssessmentCreated` | `CreateAssessment` (P4-T04) | `App\Models\Assessment` | — (**nunca o título**, o escopo ou a janela) |
 | `assessment_updated` | `AssessmentUpdated` | `UpdateAssessment` (P4-T04; só se algo mudou, só em `draft`) | `App\Models\Assessment` | `fields` (nomes; **nunca o título**) |
@@ -148,8 +148,12 @@ deixa a regra de negócio intocada quando o formato da auditoria muda.
 
 ## Dados sensíveis
 
-- Nenhuma senha, token ou hash é gravado em `meta`. `user_updated` registra
-  só os nomes dos campos alterados.
+- Nenhum hash de senha e nenhum hash de token é gravado em `meta`.
+  `user_updated` registra só os nomes dos campos alterados.
+- Há digests de conteúdo em `meta`: `content_sha256` (P3) e
+  `authorized_scope_sha256` (P4-T06). São SHA-256 sem sal e podem confirmar,
+  offline, um texto que alguém consiga adivinhar; para qualquer leitor, são
+  tão sensíveis quanto o próprio conteúdo.
 - IP e User-Agent são dados pessoais sob a LGPD. Não há política de retenção
   nem expurgo definida.
 
