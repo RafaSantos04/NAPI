@@ -15,6 +15,31 @@
 and change types; B.1 and B.2 rows were recorded in pilots that did not aim
 at statistics). The list of patterns is empty.
 
+### 1.1 P4-T05 baseline (Engineering Owner condition of 2026-12-22)
+
+The first supervised WRITE on a product task stays `n = 1`, an observation
+(OBS-002), and supports no pattern. A question such as "is Opus required for
+R3?" or "is Opus best for Laravel Testing?" is answered:
+
+```text
+Engineering Memory:
+INSUFFICIENT EVIDENCE
+```
+
+Facts of that sample, as recorded:
+
+- EXEC-024: R3, E3, `claude-opus-5-5`, one WRITE session, 279 s, USD 1.32
+  (`tool-reported`), 0 rework rounds at hand-off, 0 divergences. "Applied
+  unchanged" is in the Engineering Manager hand-off row of EXECUTION_MATRIX
+  Appendix B.6, which has no line of its own here. "Laravel Testing" names the
+  Specialist of that run (B.6, first rows); the history has no domain field.
+- Reviews: QE EXEC-025 PASS WITH NOTES; Engineering Assurance EXEC-026 PASS
+  WITH NOTES after a CHANGES REQUESTED round, and its fresh-instance re-check
+  EXEC-027 CHANGES REQUESTED on Engineering Manager text only, then fixed; the
+  B.6 row records a spot-check of the fixes as PASS WITH NOTES, not attributed
+  to an instance (README §2.1); Security Assurance EXEC-028 PASS WITH NOTES
+  after a CHANGES REQUESTED round on tooling and records.
+
 ## 2. Observations
 
 Each entry is an observation, not a pattern. `n` counts comparable
@@ -52,3 +77,4 @@ OBS-002 is about patch figures only. The defects found in that pilot were in the
 |---|---|---|
 | 2026-12-21 | Created with observations only | pending Engineering Assurance and Security Assurance |
 | 2026-12-21 | After the Engineering Assurance review: rules moved to LEARNING_POLICY.md; "related, not comparable" lists added; OBS-003 note on the P4-T06 Advisory (ACCEPTED); EM appended EXEC-030 to EXEC-037 (units of 2026-12-21) and set `advisory_override_reason` to `N/A` where `advisory_decision` is `N/A` | pending re-review by Engineering Assurance and Security Assurance |
+| 2026-12-22 | Engineering Manager: §1.1 P4-T05 baseline added (Engineering Owner condition of 2026-12-22); no pattern, no status change | pending Engineering Assurance and Security Assurance review of the 2026-12-22 delta |

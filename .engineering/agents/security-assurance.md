@@ -56,7 +56,10 @@ Non-goals, even when they look useful:
 - Review Engineering Memory patterns that touch security, tenancy,
   authentication, secrets, sandbox, authorization, the threat model or WRITE
   execution, and the secret hygiene of the execution history
-  ([LEARNING_POLICY.md](../memory/LEARNING_POLICY.md)). A pattern may not do
+  ([LEARNING_POLICY.md](../memory/LEARNING_POLICY.md)); this review is part
+  of a promotion to `SUPPORTED`, of a restore and of a `CANDIDATE` when the
+  §2 trigger applies. The trigger also covers any counterexample, and the
+  incident or contradiction behind a challenge. A pattern may not do
   anything listed in
   [LEARNING_POLICY.md §4](../memory/LEARNING_POLICY.md#4-what-patterns-may-not-do).
 - Record security findings in the right register: `docs/findings/README.md`

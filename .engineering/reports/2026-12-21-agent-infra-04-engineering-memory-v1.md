@@ -38,9 +38,10 @@ This task formalizes three layers below Governance:
   - Engineering Manager rows of Appendix B are not execution units;
   - the fixes after each review (§4).
 - **Specialist trigger of the Advisory (test over about 150 lines):** no Specialist. The test checks schema, format and regex only. The Quality Engineer ran 51 mutation runs, and Engineering Assurance reviewed the test. A Specialist would be needed if the test gained logic beyond those checks.
-- **Pending the Engineering Owner's confirmation at merge:**
+- **Approved by the Engineering Owner on 2026-12-22 (see the section "Owner conditions of 2026-12-22"):**
   - the three fields beyond the M1 list;
-  - in V1, Owner approval for every promotion to SUPPORTED;
+  - Owner approval for every promotion to SUPPORTED (Owner decision of 2026-12-22).
+- **Still pending the Engineering Owner's confirmation at merge:**
   - whether to add a CI append-only check (ENG-FIND-044);
   - whether `CLAUDE.md` and `AGENTS.md` should list `LEARNING_POLICY.md` among the management rules (EA-14).
 
@@ -100,6 +101,55 @@ Engineering Assurance verified the history at 38 lines, SHA-256 `407f7f9f67f1d53
 - EXEC-037: the final wording round added (rework 4, counter 186,513, duration, `result`).
 - EXEC-038 `result`: its hash check names the r4 list.
 
+
+## Owner conditions of 2026-12-22
+
+The Engineering Owner approved AGENT-INFRA-04 with conditions on 2026-12-22
+(recorded in [GOVERNANCE.md §13](../management/GOVERNANCE.md#13-decision-log)).
+The three fields `source_ref`, `token_source` and `total_tokens`, and the
+promotion rule, listed above as pending at merge, are now approved. This
+delta applies the conditions before merge; the version stays 1.
+
+| Condition | Where it is satisfied |
+|---|---|
+| `n >= 5` is eligible for SUPPORTED, never automatic; count alone never promotes | [LEARNING_POLICY.md §7](../memory/LEARNING_POLICY.md#7-comparability-thresholds-and-pattern-format) (table and promotion rule), §2 (Engineering Owner row) |
+| Promotion chain: n >= 5, comparability, counterexamples, EA review, SA review when security-relevant, Owner approval | LEARNING_POLICY §7; role duties in `agents/engineering-assurance.md`, `agents/security-assurance.md`, `agents/engineering-manager.md` |
+| SUPPORTED stays consultative; full authority-boundary list; Advisory stays advisory | LEARNING_POLICY §4 |
+| Three added fields are part of schema v1 | [README.md §2.1](../memory/README.md#21-fields-schema-version-1) (field table), LEARNING_POLICY §2 |
+| Future semantic field change needs an explicit `schema_version` increment | README §2.2; LEARNING_POLICY §2 |
+| History distinguishes observed, reported by tool, verified, derived, unknown, not available; reported is never relabelled verified | README §3.1 |
+| Pattern provenance (`sample_size`, supporting ids, counterexamples, confidence, last review, status, `promotion_decision`, `approved_by`); no textual summary without it | LEARNING_POLICY §7 (pattern format), §5 (citation format) |
+| Contradictions always recorded, even for SUPPORTED; SUPPORTED → CHALLENGED → DOWNGRADED; outliers not hidden | LEARNING_POLICY §6, §7 (lifecycle) |
+| P4-T05 baseline is n = 1, OBSERVATION, `INSUFFICIENT EVIDENCE` | LEARNING_POLICY §5 (example); README §8 |
+| Citation refuses non-SUPPORTED patterns, including CHALLENGED | [EXECUTION_MATRIX.md §14.7](../management/EXECUTION_MATRIX.md#147-engineering-memory-citation), §14.2 |
+| Alethe WRITE not authorized for this task | Unchanged by this delta: Alethe WRITE stays NOT AUTHORIZED; this delta was written by an Agent-tool implementer |
+| Memory V1 does not influence P4-T06 in progress; EXEC-030, EXEC-033 and EXEC-034 are recorded facts, the remaining P4-T06 units are appended only after it closes | LEARNING_POLICY §3 (retroactivity); README §6 step 1 (named exception) |
+| "Objetivo": three layers, no new authority, hierarchy unchanged | Unchanged, already in place: LEARNING_POLICY §1; README §1 |
+| Risk R3, Execution Class E2 and the mandated flow | Unchanged, already in place, as this report shows: R3/E2 in §1; Advisory READ in §2 and §3 unit A2; Agent-tool implementation in U2 and U2b; QE in U3; EA in U4; SA in U5. Engineering Manager framing is implicit in §1. The Owner step is pending at merge. The reviews of this delta are in this section: EA, PASS WITH NOTES after one fix round and a spot-check; SA, CHANGES REQUESTED (SAD-1 to SAD-9), then PASS WITH NOTES on the re-check (recorded by the Engineering Manager) |
+| Alethe READ uses (analyse history, search patterns, compare, contest, recommend) | Unchanged, already in place: Alethe used READ only; WRITE NOT AUTHORIZED (row above) |
+| P4-T06 flow unchanged | Unchanged, already in place: no file of this delta changes the P4-T06 flow |
+| Baseline home | ENGINEERING_MEMORY.md §1.1 holds the P4-T05 baseline (n = 1, OBSERVATION) |
+| Principle "AI executes. Rafael governs." | LEARNING_POLICY §1; README §1 |
+
+Engineering Manager decisions in this delta: a `CHALLENGED` pattern is not
+cited until its review closes (fail closed, because memory is only advisory;
+it would flip if the Owner preferred citation with the counterexample shown);
+restoring it to SUPPORTED follows the full §7 rule again, including Owner approval; a trigger review (model or tool change, 90 days) leaves the pattern citable only with the label "under review (trigger: <reason>, since YYYY-MM-DD)" (it would flip if the Owner preferred fail closed); no per-line verification
+field in V1 (it would flip if verified values per line were needed, which is
+schema v2).
+
+Engineering Assurance delta review (fix round 1): EAD-1 `approved_by` of the latest transition (LEARNING_POLICY §5, §7; EXECUTION_MATRIX §14.7); EAD-3 retroactivity (LEARNING_POLICY §3; README §6 step 1; coverage row above); EAD-4 DOWNGRADED and restore (LEARNING_POLICY §6, §7); EAD-5 §4 wording (LEARNING_POLICY §4); EAD-6 per-line variation (README §3.1); EAD-7 coverage rows (table above); EAD-8 "In V1" dropped (LEARNING_POLICY §2; this report §2); EAD-9 trigger reviews (LEARNING_POLICY §5, §6; EXECUTION_MATRIX §14.7). EA spot-check notes: N1 `approved_by` rule (LEARNING_POLICY §5, §7; EXECUTION_MATRIX §14.7); N2 `review_state` field (LEARNING_POLICY §5, §7; EXECUTION_MATRIX §14.2, §14.7); N3 derived-values wording (README §3.1); N4 coverage row (above).
+
+Security Assurance delta review (fix round 1): SAD-1 `approved_by` names one unique §13 row, and §14.7 opens §13 (LEARNING_POLICY §5, §7; EXECUTION_MATRIX §14.7); SAD-2 editing a SUPPORTED pattern (LEARNING_POLICY §7); SAD-3 trigger reviews computed by the EM (LEARNING_POLICY §6; EXECUTION_MATRIX §14.7); SAD-4 SA trigger (LEARNING_POLICY §2; `security-assurance.md`; `engineering-manager.md`); SAD-5 anti-copy rule and enumerated `<reason>` (LEARNING_POLICY §3, §5, §6; EXECUTION_MATRIX §14.2, §14.7); SAD-6 exits and date order, ENG-FIND-044 as residual (LEARNING_POLICY §7; EXECUTION_MATRIX §14.7); SAD-7 `result` free text (README §3.1); SAD-8 this section; SAD-9 retroactivity exception end and one line per unit (LEARNING_POLICY §3; README §6 step 1). EA's review and spot-check caps on this delta are used; the SA re-check covers the consistency of this round; the Owner reviews the final text in the PR. EAD-2 was fixed by the Engineering Manager in ENGINEERING_MEMORY.md.
+
+Verdicts on the delta: Engineering Assurance CHANGES REQUESTED (EAD-1 to EAD-9), then PASS WITH NOTES on the spot-check (N1 to N4, applied and covered by the Security Assurance re-check); Security Assurance CHANGES REQUESTED (SAD-1 to SAD-9), then PASS WITH NOTES on the re-check. Both caps on this delta are used.
+
+Open notes of the Security Assurance re-check, not applied in this delivery (Low, the gate holds without them; recorded so that the Owner decides at merge whether they go in before merge with their own review or in a follow-up task):
+
+- SADR-1: the LEARNING_POLICY §7 lifecycle diagram lacks the new exits (edit out of SUPPORTED, DOWNGRADED back to SUPPORTED by the full rule, INVALIDATED terminal), the edit rule does not name the target status, and `recommendation` is not a field of the pattern format; the §14.7 statement and key comparison still refuses an edited pattern.
+- SADR-2: schema v1 has no tool-version field; a tool version that cannot be established should count as a trigger, and "current model" should mean the model the Advisory recommends for the unit.
+- SADR-3: an open trigger review has no maximum age; an age limit (for example 90 days, or a second trigger) would fail closed, at least for patterns that meet the §2 Security Assurance trigger.
+- SADR-4: the EA and SA role files do not yet name the duty to close trigger reviews; the P4-T06 coverage row omits the abandoned or cancelled cases; SAD-4 is mapped to `engineering-manager.md`, which carries the restore rule.
 
 ## 5. Engineering Gate
 

@@ -4,7 +4,8 @@
 > sits below the management rules of
 > [GOVERNANCE.md §2](../management/GOVERNANCE.md#2-authority-hierarchy). A
 > divergence between a record here and a higher document is a finding, never a
-> new rule. Owner decisions M1 to M5 of 2026-12-21.
+> new rule. Owner decisions M1 to M5 of 2026-12-21 and the Owner conditions of
+> 2026-12-22 ([GOVERNANCE.md §13](../management/GOVERNANCE.md#13-decision-log)).
 
 ## 1. The three layers
 
@@ -16,6 +17,14 @@
 
 Governance remains the authority: the principle that AI executes and the
 Engineering Owner governs (GOVERNANCE §2).
+
+> AI executes.
+> Rafael governs.
+>
+> Engineering Owner decision of 2026-12-22.
+
+The memory improves the quality of future recommendations. It does not
+transfer authority to the system, and no layer creates new authority.
 
 ## 2. Execution history
 
@@ -59,13 +68,15 @@ written as described in §3, never omitted and never guessed.
 | `advisory_decision` | `ACCEPTED`, `ADJUSTED`, `REJECTED`, `N/A` | the Engineering Manager's decision on the Advisory this unit produced. `N/A` for a unit that is not an Advisory producer; `NOT AVAILABLE` only for an Advisory with no recorded decision |
 | `advisory_override_reason` | string | the reason recorded with ADJUSTED or REJECTED |
 | `result` | string, short outcome as recorded; no prompt, transcript or product content | hand-off |
-| `source_ref` | where the line comes from: `Appendix B.n, row m` for backfill; `handoff: <reference>` for a new line | EM-added, beyond the M1 list, pending Engineering Owner confirmation (traceability only) |
-| `token_source` | `tool-reported` or `harness-reported` | EM-added, beyond the M1 list, pending Engineering Owner confirmation: the two counts are not comparable (EXECUTION_MATRIX B.2) |
-| `total_tokens` | integer | EM-added, beyond the M1 list, pending Engineering Owner confirmation: one cumulative counter, where a row gives a single total and no input/output split. Never a sum of legend parts; `token_source` states its origin |
+| `source_ref` | where the line comes from: `Appendix B.n, row m` for backfill; `handoff: <reference>` for a new line | EM-added, approved by the Engineering Owner on 2026-12-22 as part of schema v1 (traceability only) |
+| `token_source` | `tool-reported` or `harness-reported` | EM-added, approved by the Engineering Owner on 2026-12-22 as part of schema v1: the two counts are not comparable (EXECUTION_MATRIX B.2) |
+| `total_tokens` | integer | EM-added, approved by the Engineering Owner on 2026-12-22 as part of schema v1: one cumulative counter, where a row gives a single total and no input/output split. Never a sum of legend parts; `token_source` states its origin |
 
-No other field is allowed. The three additive fields do not replace or rename
-any field of decision M1. Changing a field, adding one or renaming one needs
-the Engineering Owner (decision M1). Loosening the schema or the check
+No other field is allowed. The three additive fields (`source_ref`,
+`token_source`, `total_tokens`) were approved by the Engineering Owner on
+2026-12-22 as part of schema v1. They do not replace or rename any field of
+decision M1. Changing a field, adding one or renaming one needs the
+Engineering Owner (decision M1) and follows §2.2. Loosening the schema or the check
 `tests/Unit/ExecutionHistoryTest.php` falls under
 [GOVERNANCE.md §6.4](../management/GOVERNANCE.md#64-quality-gates).
 
@@ -95,6 +106,14 @@ verdict without attributing it to an instance (the "Spot-check of the fixes:
 PASS WITH NOTES" of B.6 row 8), the verdict fields are not changed and
 `result` says it is not attributed.
 
+### 2.2 Schema evolution
+
+Any future field, and any change to the meaning, unit or allowed values of a
+field that changes how executions are interpreted, requires an explicit
+`schema_version` increment with an Engineering Owner decision. It is never a
+silent change. Existing lines keep their `schema_version` and are not
+rewritten.
+
 ## 3. NOT AVAILABLE and UNKNOWN
 
 Every field except `schema_version`, `execution_id`, `task`, `source_ref`
@@ -109,6 +128,49 @@ accepts both strings.
   when `advisory_decision` is `N/A` or `ACCEPTED`. It is not a missing value.
   The fields that use it: `qe_verdict`, `ea_verdict`, `sa_verdict`,
   `advisory_decision`, `advisory_override_reason`, `findings`.
+
+### 3.1 Evidence classes
+
+The history distinguishes how a value is known. Vocabulary:
+
+| Class | Meaning |
+|---|---|
+| observed | The Engineering Manager saw it in an artifact that can be re-checked, such as a diff, numstat, commit or file |
+| reported by tool | Emitted by an orchestration tool, the harness or a provider: cost, tokens, durations from notifications, worker STATUS claims |
+| verified | A reported value checked against an independent source, with the check named |
+| derived | Computed from other values. Forbidden in the history (nothing is derived, §2.1); allowed only in Memory patterns, for example `sample_size` and `confidence` |
+| unknown | `UNKNOWN` (§3) |
+| not available | `NOT AVAILABLE` (§3) |
+
+Rule: a value reported by a tool or a provider is never relabelled as
+verified without a recorded check. Until schema v2, free text in `result`
+may add a caveat that weakens a value's class; it never strengthens it (never
+verified or observed).
+
+Mapping of the schema v1 fields. Every value in a field can also be `UNKNOWN`
+or `NOT AVAILABLE` where §3 allows it. No V1 field is `verified`. No V1 field is derived in the history itself; values derived upstream in Appendix B are copied as recorded and flagged in the rows below.
+
+| Field | Class in V1 | What carries a per-line variation |
+|---|---|---|
+| `schema_version`, `execution_id`, `task`, `source_ref` | observed (identifiers and references written by the Engineering Manager) | none |
+| `timestamp` | observed for backfilled lines (the date of the Appendix B heading); reported by tool for new lines (start time from the tool or harness) | `source_ref` (Appendix B prefix or `handoff:`) |
+| `role`, `risk_level`, `execution_class`, `worker`, `specialist`, `context_profile` | observed (the Engineering Manager's recorded decision or the hand-off) | none |
+| `execution_mode` | observed for new lines; for the B.1 lines the mode was assigned after the fact, so it is derived upstream (Appendix B.1) | `source_ref` (Appendix B.1) |
+| `model`, `provider` | reported by tool (id as the tool or harness records it, with the record's caveat). `model` on EXEC-009 and EXEC-010 is an EM inference ("inherited from the lead, not confirmed by billing"), as their `result` says | `result` caveat on those lines |
+| `duration` | reported by tool, in every line, by design: no duration is cross-checked in V1. Values marked "in total" or "(n runs)" are sums taken as recorded in Appendix B; whether the harness produced them is not verified | none |
+| `input_tokens`, `output_tokens`, `total_tokens` | reported by tool | `token_source` (`tool-reported`, `harness-reported`) |
+| `reported_cost` | reported by tool or provider | `cost_source` (`tool-reported`, `provider-console`) |
+| `patch_files`, `patch_lines` | observed where the record cites a diff or numstat; reported by tool where it is a worker claim | `source_ref` names the record |
+| `rework_rounds`, `human_interventions`, `qe_verdict`, `ea_verdict`, `sa_verdict`, `findings`, `advisory_decision`, `advisory_override_reason` | observed (the Engineering Manager's record of rounds, verdicts and decisions) | none |
+| `divergences` | reported by tool (the worker's STATUS claim) | none |
+| `result` | observed, except a worker claim such as "DONE", which is reported by tool | `source_ref` names the record |
+
+Decision (Engineering Manager, 2026-12-22): no per-line verification field is
+added in V1. The static mapping plus the existing `cost_source`,
+`token_source` and `source_ref` carry the class. Adversarial case: a reader
+cannot tell from one line whether a duration was cross-checked; in V1 every
+duration is reported, by design. What would flip it: a need to record
+verified values per line. That would be schema v2 under §2.2.
 
 ## 4. Tokens
 
@@ -168,6 +230,13 @@ needs the Engineering Owner (M1)
 1. The Engineering Manager appends lines at the hand-off or close-out of a
    unit ([WORKFLOW.md §3](../management/WORKFLOW.md#3-hand-off-package)),
    never earlier; QE, EA, SA, Platform and Specialists provide evidence.
+   Named exception (EM decision, 2026-12-22): EXEC-030, EXEC-033 and EXEC-034
+   are P4-T06 units completed before V1 was adopted and are recorded facts.
+   The remaining P4-T06 units are appended only after P4-T06 closes, is
+   abandoned or is cancelled, one line per unit, including CHANGES REQUESTED
+   rounds, each with its own `handoff:` `source_ref`. The general rule applies
+   from adoption on
+   ([LEARNING_POLICY.md §3](LEARNING_POLICY.md#3-what-patterns-may-influence-and-how-they-may-be-used)).
 2. Before committing, the Engineering Manager runs
    `git diff --cached --numstat -- .engineering/memory/execution-history.jsonl`.
    On the branch, the check is
@@ -237,7 +306,9 @@ needs the Engineering Owner (M1)
 
 ## 8. Comparability and n = 1
 
-`n = 1` is an observation, not a pattern. Lines are not comparable unless
+`n = 1` is an observation, not a pattern. The single P4-T05 WRITE sample
+(EXEC-024) supports no conclusion; the Advisory answer is `INSUFFICIENT
+EVIDENCE` ([LEARNING_POLICY.md §5](LEARNING_POLICY.md#5-citation-format)). Lines are not comparable unless
 the comparability key of
 [LEARNING_POLICY.md §7](LEARNING_POLICY.md#7-comparability-thresholds-and-pattern-format)
 matches. The
@@ -249,3 +320,4 @@ recorded for statistics.
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-12-21 | Schema v1, 29 backfilled lines, AGENT-INFRA-04; `total_tokens` added (EM decision, continuation round 1). After the Engineering Assurance review: `advisory_decision` `N/A`, `findings` and `result` corrections on EXEC-016, 017, 020, 024, 026, 027, procedure and scope rules. Bootstrap exception: the backfill and its fixes were written by two Agent-tool implementer instances under Engineering Manager briefs; they were reviewed by Quality Engineering, Engineering Assurance and Security Assurance, with the final test round spot-checked by Quality Engineering and the final texts by Engineering Assurance (LEARNING_POLICY §2). The Engineering Manager then set `advisory_override_reason` to `N/A` wherever `advisory_decision` is `N/A`, and appended EXEC-030 to EXEC-037, the units of 2026-12-21 up to the Engineering Assurance fix round; `handoff:` line granularity and provenance rules, detector widened (SA notes) |
+| 1 | 2026-12-22 | Owner conditions of 2026-12-22 applied before merge; still version 1 |

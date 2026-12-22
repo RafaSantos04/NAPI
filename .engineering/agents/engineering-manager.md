@@ -61,7 +61,10 @@ May decide autonomously:
 - INFORM items of [ESCALATION_MATRIX.md](../management/ESCALATION_MATRIX.md);
 - recording the facts of each completed unit in the execution history at
   hand-off or close-out, and proposing Engineering Memory patterns; neither
-  is authority, and a pattern is never promoted or enforced by this role alone
+  is authority, and a pattern is never promoted or enforced by this role
+  alone: a promotion to `SUPPORTED` needs the Engineering Owner's explicit
+  approval (a restore to `SUPPORTED` also needs the Owner), and a
+  `CHALLENGED` pattern is not cited
   ([LEARNING_POLICY.md](../memory/LEARNING_POLICY.md));
 - the Execution Class (E0–E3) and the route of each unit of work, the
   bounded briefs, and the order of workers that share `napi_test`, following
