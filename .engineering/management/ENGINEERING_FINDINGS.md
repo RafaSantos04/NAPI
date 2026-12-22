@@ -66,6 +66,11 @@
 > of the P4-T04 approach, at the Engineering Owner's request (decision T6,
 > [GOVERNANCE.md §13](GOVERNANCE.md#13-decision-log)); it stays OPEN, for the
 > P4-T08 JUDGE.
+>
+> **Update 2026-12-21 (AGENT-INFRA-04):** ENG-FIND-044 was recorded after the
+> Engineering Assurance review of the execution history; it stays OPEN.
+> ENG-FIND-045 was recorded after the Security Assurance review of the same
+> task; it stays OPEN.
 
 ## Summary
 
@@ -114,6 +119,8 @@
 | [ENG-FIND-041](#eng-find-041) | Orchestrated workers can read `.env` and other credential files | Security / Engineering tooling | CONFIRMED · TECH-DEBT | YES | OPEN |
 | [ENG-FIND-042](#eng-find-042) | Write-mode orchestration workers have unprompted shell and the Owner's `gh` and git credentials | Security / Engineering tooling | CONFIRMED · TECH-DEBT | YES | OPEN |
 | [ENG-FIND-043](#eng-find-043) | The database does not freeze `assessments.title` after the start | Data integrity | CONFIRMED · TECH-DEBT | YES | OPEN |
+| [ENG-FIND-044](#eng-find-044) | No automatic append-only control for the execution history | Quality / Engineering memory | CONFIRMED · TECH-DEBT | YES | OPEN |
+| [ENG-FIND-045](#eng-find-045) | The Docker image ships `.engineering/`, `AGENTS.md` and `.github` because `.dockerignore` does not exclude them | Operations / Supply chain | CONFIRMED · TECH-DEBT | NO (opening the task); YES (merge) | OPEN |
 
 No Critical issue was found. No secret value was found in tracked files or
 history; the one historical credential is a former demo password (ENG-FIND-016).
@@ -1733,6 +1740,55 @@ history; the one historical credential is a former demo password (ENG-FIND-016).
   scope, window and responsible are already frozen.
 - **Requires Human Decision:** YES (database rule and residual risk; decided
   at the P4-T08 JUDGE).
+
+<a id="eng-find-044"></a>
+## ENG-FIND-044 — No automatic append-only control for the execution history
+
+- **Area:** Quality / Engineering memory
+- **Classification:** CONFIRMED · TECH-DEBT
+- **Status:** OPEN. Not an accepted risk. Recorded in AGENT-INFRA-04
+  (2026-12-21) after the Engineering Assurance review.
+- **Evidence:** `.engineering/memory/execution-history.jsonl` is append-only
+  by procedure only
+  ([README.md §6](../memory/README.md#6-append-only-procedure)).
+  `tests/Unit/ExecutionHistoryTest.php` checks format, schema, secrets and
+  increasing ids; it cannot see the base branch, so it cannot prove that no
+  existing line was edited, reordered or deleted. No CI step compares the
+  file with `main`.
+- **Provenance:** an append-only CI check does not prove where a line came
+  from; provenance is procedural until the Owner decides otherwise
+  ([README.md §6](../memory/README.md#6-append-only-procedure)).
+- **Impact:** an edit or deletion of a recorded line would be caught only by
+  the `git diff --numstat` check of the Engineering Manager, the line hashes
+  verified by Engineering Assurance or Quality Engineering, and the Engineering
+  Owner's pull request review. A missed edit would change the evidence that
+  Advisories may cite.
+- **Recommendation:** add a CI diff step that fails when the history diff
+  against the base branch has any deleted line or any added line that is not
+  at the end of the file. A CI change needs the Engineering Owner
+  ([GOVERNANCE.md §6.4](GOVERNANCE.md#64-quality-gates)).
+- **Requires Human Decision:** YES (a new CI check; until decided the control
+  stays procedural).
+
+<a id="eng-find-045"></a>
+## ENG-FIND-045 — The Docker image ships `.engineering/` (and `AGENTS.md`, `.github`) because `.dockerignore` does not exclude them
+
+- **Area:** Operations / Supply chain
+- **Classification:** CONFIRMED · TECH-DEBT. Severity: Low.
+- **Status:** OPEN. Not an accepted risk. Recorded by the Engineering Manager
+  after the Security Assurance review of AGENT-INFRA-04 (2026-12-21).
+- **Evidence:** `.dockerignore` does not list `.engineering`, `AGENTS.md`
+  or `.github`, so the image build copies them. `docs/findings` is already
+  excluded.
+- **Impact:** not web-served (the DocumentRoot is `public/`), but readable by
+  VM or Docker users, or after a file read or remote code execution. The
+  files hold open weaknesses and maps of the same class as `docs/findings`.
+- **Recommendation:** a separate small R3 task on the platform path
+  (Platform / Release Engineer, Engineering Assurance, Owner approval before
+  merge) adding `.engineering`, `AGENTS.md`, `.github` and `.alethe` to
+  `.dockerignore`. The build cannot be verified locally (no Docker).
+- **Requires Human Decision:** NO for opening the task, which is a normal R3
+  path; YES for the merge, as for every pull request.
 
 ---
 

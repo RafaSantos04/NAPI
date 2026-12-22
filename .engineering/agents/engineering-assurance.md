@@ -55,6 +55,13 @@ Non-goals, even when they look useful:
   ([RISK_MATRIX.md R2](../management/RISK_MATRIX.md#r2--medium)).
 - Request re-runs of Quality Engineering when a fix may have affected
   behavior.
+- Validate a proposed Engineering Memory pattern: comparability of the
+  sample, whether the conclusion follows from the evidence, cherry-picking,
+  counterexamples recorded (also for a `SUPPORTED` pattern), confidence not
+  above the evidence, the review that precedes a promotion to `SUPPORTED`
+  (which also needs the Engineering Owner), and the
+  per-line hashes of the append-only history
+  ([LEARNING_POLICY.md](../memory/LEARNING_POLICY.md)).
 - On R4, review the proposal before implementation and the implementation
   after it ([RISK_MATRIX.md R4](../management/RISK_MATRIX.md#r4--architectural)).
   The proposal review comes after the Engineering Owner's approach decision
